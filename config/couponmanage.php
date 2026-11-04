@@ -1,21 +1,17 @@
 <?php
-// ----------------------------------------------------
 // 1. ดึงรายการบริการทั้งหมดสำหรับ Dropdown เลือกบริการ
-// ----------------------------------------------------
 $sql_all_services = "SELECT id, name, duration, coupon_id FROM allservices WHERE status = 'active' ORDER BY name ASC";
 $stmt_as = $pdo->prepare($sql_all_services);
 $stmt_as->execute();
 $service_options = $stmt_as->fetchAll(PDO::FETCH_ASSOC);
 
-// ----------------------------------------------------
 // 2. ประมวลผล Backend CRUD สำหรับจัดการแพ็กเกจคูปอง
-// ----------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
     $action = $_POST['coupon_action'];
+    $service_ids = isset($_POST['service_ids']) && is_array($_POST['service_ids']) ? array_map('intval', $_POST['service_ids']) : [];
 
     if ($action === 'add') {
         $coupon_name  = trim($_POST['coupon_name']);
-        $service_id   = !empty($_POST['service_id']) ? intval($_POST['service_id']) : null;
         $price        = floatval($_POST['price']);
         $total_leaves = intval($_POST['total_leaves']);
 
@@ -29,13 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
         ]);
         $new_coupon_id = $pdo->lastInsertId();
 
-        // 2.2 ถ้ามีการเลือกบริการ ให้ผูก coupon_id เข้ากับบริการนั้นใน allservices
-        if ($service_id && $new_coupon_id) {
-            // เคลียร์ coupon_id เดิมที่อาจผูกคูปองนี้อยู่ก่อนหน้า (ถ้ามี)
-            $pdo->prepare("UPDATE allservices SET coupon_id = NULL WHERE coupon_id = :cid")->execute([':cid' => $new_coupon_id]);
-            // ผูกคูปองใหม่เข้ากับบริการที่เลือก
-            $stmt_up_srv = $pdo->prepare("UPDATE allservices SET coupon_id = :cid WHERE id = :sid");
-            $stmt_up_srv->execute([':cid' => $new_coupon_id, ':sid' => $service_id]);
+        // 2.2 ผูกบริการทั้งหมดที่เลือกเข้ากับ coupon_id นี้
+        if (!empty($service_ids) && $new_coupon_id) {
+            $in_clause = implode(',', array_fill(0, count($service_ids), '?'));
+            $stmt_up_srv = $pdo->prepare("UPDATE allservices SET coupon_id = ? WHERE id IN ($in_clause)");
+            $stmt_up_srv->execute(array_merge([$new_coupon_id], $service_ids));
         }
 
         $_SESSION['flash_message'] = "เพิ่มแพ็กเกจคูปองเรียบร้อยแล้ว";
@@ -44,7 +38,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
     } elseif ($action === 'edit') {
         $coupon_id    = intval($_POST['coupon_id']);
         $coupon_name  = trim($_POST['coupon_name']);
-        $service_id   = !empty($_POST['service_id']) ? intval($_POST['service_id']) : null;
         $price        = floatval($_POST['price']);
         $total_leaves = intval($_POST['total_leaves']);
 
@@ -58,14 +51,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
             ':coupon_id'   => $coupon_id
         ]);
 
-        // 2.2 อัปเดตการผูกบริการใน allservices
-        // เคลียร์บริการเดิมที่ผูกคูปองนี้ไว้
+        // 2.2 เคลียร์บริการเดิมที่ผูกคูปองนี้ไว้
         $pdo->prepare("UPDATE allservices SET coupon_id = NULL WHERE coupon_id = :cid")->execute([':cid' => $coupon_id]);
         
-        // ผูกบริการใหม่ที่เลือก
-        if ($service_id) {
-            $stmt_up_srv = $pdo->prepare("UPDATE allservices SET coupon_id = :cid WHERE id = :sid");
-            $stmt_up_srv->execute([':cid' => $coupon_id, ':sid' => $service_id]);
+        // ผูกบริการใหม่ทั้งหมดที่ถูกเลือกเข้ากับ coupon_id
+        if (!empty($service_ids)) {
+            $in_clause = implode(',', array_fill(0, count($service_ids), '?'));
+            $stmt_up_srv = $pdo->prepare("UPDATE allservices SET coupon_id = ? WHERE id IN ($in_clause)");
+            $stmt_up_srv->execute(array_merge([$coupon_id], $service_ids));
         }
 
         $_SESSION['flash_message'] = "แก้ไขข้อมูลแพ็กเกจเรียบร้อยแล้ว";
@@ -78,8 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
         $pdo->prepare("UPDATE allservices SET coupon_id = NULL WHERE coupon_id = :cid")->execute([':cid' => $coupon_id]);
 
         // ลบแพ็กเกจ
-        $sql_del = "DELETE FROM coupon WHERE coupon_id = :coupon_id";
-        $stmt_del = $pdo->prepare($sql_del);
+        $stmt_del = $pdo->prepare("DELETE FROM coupon WHERE coupon_id = :coupon_id");
         $stmt_del->execute([':coupon_id' => $coupon_id]);
 
         $_SESSION['flash_message'] = "ลบแพ็กเกจคูปองเรียบร้อยแล้ว";
@@ -90,13 +82,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
     exit;
 }
 
-// ----------------------------------------------------
 // 3. ดึงข้อมูลแพ็กเกจคูปอง พร้อม LEFT JOIN ตาราง allservices
-// ----------------------------------------------------
 $sql_coupons_admin = "
     SELECT c.*, 
            GROUP_CONCAT(CONCAT(s.name, ' (', s.duration, ' นาที)') SEPARATOR ', ') AS bound_services_text,
-           MIN(s.id) AS service_id
+           GROUP_CONCAT(s.id) AS bound_service_ids
     FROM coupon c 
     LEFT JOIN allservices s ON s.coupon_id = c.coupon_id 
     GROUP BY c.coupon_id
@@ -106,6 +96,7 @@ $stmt_ca = $pdo->prepare($sql_coupons_admin);
 $stmt_ca->execute();
 $admin_coupons = $stmt_ca->fetchAll(PDO::FETCH_ASSOC);
 
+// 4. ดึงประวัติการสั่งซื้อคูปองของลูกค้า
 $sql_customer_coupon_books = "
     SELECT 
         cb.coupon_book_id AS book_id,
@@ -125,8 +116,7 @@ $sql_customer_coupon_books = "
     LEFT JOIN coupon cp ON cb.coupon_id = cp.coupon_id
     LEFT JOIN cus_coupon cc ON cb.coupon_book_id = cc.coupon_book_id
     GROUP BY cb.coupon_book_id
-    ORDER BY cb.sold_date DESC, cb.coupon_book_id DESC
-";
+    ORDER BY cb.sold_date DESC, cb.coupon_book_id DESC";
 $stmt_cb = $pdo->prepare($sql_customer_coupon_books);
 $stmt_cb->execute();
 $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
@@ -188,7 +178,7 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
                                     <button type="button"
                                             data-id="<?= $ac['coupon_id'] ?>"
                                             data-name="<?= htmlspecialchars($ac['coupon_name'], ENT_QUOTES, 'UTF-8') ?>"
-                                            data-service-id="<?= $ac['service_id'] ?? '' ?>"
+                                            data-service-ids="<?= $ac['bound_service_ids'] ?? '' ?>"
                                             data-price="<?= $ac['price'] ?>"
                                             data-leaves="<?= $ac['total_leaves'] ?>"
                                             onclick="openEditCouponModal(this)"
@@ -293,9 +283,7 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
         </div>
     </div>
 
-    <!-- ========================================================= -->
     <!-- MODAL POP-UP: เพิ่มแพ็กเกจคูปองใหม่ -->
-    <!-- ========================================================= -->
     <div id="addCouponModal" class="modal-backdrop fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="modal-content bg-[#FDFBF7] rounded-2xl p-6 w-full max-w-md shadow-2xl border border-[#E8E2D5]">
             <div class="flex justify-between items-center pb-3 border-b border-[#E8E2D5] mb-4">
@@ -314,14 +302,17 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
 
                 <div>
                     <label class="block text-sm font-semibold text-[#382214] mb-1">บริการที่ต้องการผูกกับคูปองนี้</label>
-                    <select name="service_id" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        <option value="">-- ไม่เลือก (ยังไม่ผูกบริการ) --</option>
+                    <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-xl p-3 bg-white space-y-2">
                         <?php foreach ($service_options as $srv): ?>
-                            <option value="<?= $srv['id'] ?>">
-                                <?= htmlspecialchars($srv['name']) ?> (<?= $srv['duration'] ?> นาที)
-                            </option>
+                            <label class="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer hover:bg-gray-50 p-1 rounded">
+                                <input type="checkbox" 
+                                    name="service_ids[]" 
+                                    value="<?= $srv['id'] ?>"
+                                    class="coupon-service-checkbox rounded text-[#047857] focus:ring-[#047857]">
+                                <span><?= htmlspecialchars($srv['name']) ?> (<?= $srv['duration'] ?> นาที)</span>
+                            </label>
                         <?php endforeach; ?>
-                    </select>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -351,9 +342,7 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
         </div>
     </div>
 
-    <!-- ========================================================= -->
     <!-- MODAL POP-UP: แก้ไขแพ็กเกจคูปอง -->
-    <!-- ========================================================= -->
     <div id="editCouponModal" class="modal-backdrop fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="modal-content bg-[#FDFBF7] rounded-2xl p-6 w-full max-w-md shadow-2xl border border-[#E8E2D5]">
             <div class="flex justify-between items-center pb-3 border-b border-[#E8E2D5] mb-4">
@@ -373,14 +362,17 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
 
                 <div>
                     <label class="block text-sm font-semibold text-[#382214] mb-1">บริการที่ต้องการผูกกับคูปองนี้</label>
-                    <select id="edit_service_id" name="service_id" class="w-full border border-gray-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        <option value="">-- ไม่เลือก (ยังไม่ผูกบริการ) --</option>
+                    <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-xl p-3 bg-white space-y-2">
                         <?php foreach ($service_options as $srv): ?>
-                            <option value="<?= $srv['id'] ?>">
-                                <?= htmlspecialchars($srv['name']) ?> (<?= $srv['duration'] ?> นาที)
-                            </option>
+                            <label class="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer hover:bg-gray-50 p-1 rounded">
+                                <input type="checkbox" 
+                                    name="service_ids[]" 
+                                    value="<?= $srv['id'] ?>"
+                                    class="coupon-service-checkbox rounded text-[#047857] focus:ring-[#047857]">
+                                <span><?= htmlspecialchars($srv['name']) ?> (<?= $srv['duration'] ?> นาที)</span>
+                            </label>
                         <?php endforeach; ?>
-                    </select>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -410,9 +402,7 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
         </div>
     </div>
 
-    <!-- ========================================================= -->
     <!-- MODAL POP-UP: ยืนยันการลบแพ็กเกจคูปอง -->
-    <!-- ========================================================= -->
     <div id="deleteCouponModal" class="modal-backdrop fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
         <div class="modal-content bg-[#FDFBF7] rounded-2xl p-6 w-full max-w-sm shadow-2xl border border-[#E8E2D5] text-center">
             <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -445,15 +435,20 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
 function openEditCouponModal(btn) {
     const id        = btn.getAttribute('data-id');
     const name      = btn.getAttribute('data-name');
-    const serviceId = btn.getAttribute('data-service-id');
+    const serviceIds = (btn.getAttribute('data-service-ids') || '').split(',');
     const price     = btn.getAttribute('data-price');
     const leaves    = btn.getAttribute('data-leaves');
 
     document.getElementById('edit_coupon_id').value     = id;
     document.getElementById('edit_coupon_name').value   = name;
-    document.getElementById('edit_service_id').value   = serviceId;
     document.getElementById('edit_coupon_price').value  = price;
     document.getElementById('edit_total_leaves').value = leaves;
+    
+    const modal = document.getElementById('editCouponModal');
+    const checkboxes = modal.querySelectorAll('.coupon-service-checkbox');
+    checkboxes.forEach(cb => {
+        cb.checked = serviceIds.includes(String(cb.value));
+    });
 
     openModal('editCouponModal');
 }

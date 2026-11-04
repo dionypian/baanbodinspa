@@ -76,14 +76,15 @@ $sql_bookings = "SELECT b.*,
                  LEFT JOIN allservices srv ON b.service_id = srv.id
                  LEFT JOIN payments p ON b.id = p.booking_id";
 
+// หากมีการค้นหาหรือเลือกวันที่
 if (!empty($where_clauses)) {
     $sql_bookings .= " WHERE " . implode(" AND ", $where_clauses);
 }
 
-// 🟢 เพิ่ม GROUP BY b.id ตรงนี้ เพื่อยุบแถวที่ซ้ำจากการ JOIN ตารางอื่น
+// ยุบแถวที่ซ้ำจากการ JOIN ตารางอื่น
 $sql_bookings .= " GROUP BY b.id ORDER BY b.created_at DESC";
 
-// 🟢 ดึงข้อมูลรายการคิวจองที่กรองแล้วลงตัวแปร $bookings
+// ดึงข้อมูลรายการคิวจองที่กรองแล้วลงตัวแปร $bookings
 $stmt_b = $pdo->prepare($sql_bookings);
 $stmt_b->execute($params);
 $bookings = $stmt_b->fetchAll(PDO::FETCH_ASSOC);
@@ -111,7 +112,7 @@ function getAvailableStaffs($pdo, $booking_date, $booking_time, $duration_minute
     $end_dt   = date('Y-m-d H:i:s', strtotime("$start_dt + {$duration_minutes} minutes"));
     $day_of_week = date('l', strtotime($booking_date));
 
-    // 🟢 1. ตรวจสอบว่าเป็นคิวของ "วันนี้" หรือไม่
+    // 1. ตรวจสอบว่าเป็นคิวของ "วันนี้" หรือไม่
     $is_booking_today = ($booking_date === date('Y-m-d'));
 
     // ตั้งค่า Parameter พื้นฐานสำหรับเช็คช่วงเวลาซ้อนทับ
@@ -122,7 +123,7 @@ function getAvailableStaffs($pdo, $booking_date, $booking_time, $duration_minute
     ];
 
     if ($is_booking_today) {
-        // 📌 คิววันนี้: แยกชื่อพารามิเตอร์เป็น :checkin_date เพื่อไม่ให้ชื่อซ้ำกับ :b_date
+        // คิววันนี้: แยกชื่อพารามิเตอร์เป็น :checkin_date เพื่อไม่ให้ชื่อซ้ำกับ :b_date
         $where_staff_condition = "s.staff_id IN (
             SELECT DISTINCT c.staff_id 
             FROM checkin c 
@@ -130,12 +131,12 @@ function getAvailableStaffs($pdo, $booking_date, $booking_time, $duration_minute
         )";
         $params[':checkin_date'] = $booking_date;
     } else {
-        // 📌 คิววันอื่น: เลือกหมอที่ไม่ได้หยุดประจำวันนั้น
+        // คิววันอื่น: เลือกหมอที่ไม่ได้หยุดประจำวันนั้น
         $where_staff_condition = "(s.day_off IS NULL OR LOWER(s.day_off) != LOWER(:day_of_week))";
         $params[':day_of_week'] = $day_of_week;
     }
 
-    // 🟢 2. คำสั่ง SQL กรองหมอนวดที่ไม่ติดคิวซ้อนทับ
+    // 2. คำสั่ง SQL กรองหมอนวดที่ไม่ติดคิวซ้อนทับ
     $sql = "SELECT s.* 
             FROM staffs s
             WHERE {$where_staff_condition}
@@ -196,7 +197,6 @@ $summary_staffs = $stmt_staffs->fetchAll(PDO::FETCH_ASSOC);
 
 // ดึงรายการจองแยกตามพนักงาน และ GROUP BY เวลา เพื่อไม่ให้ชื่อบริการเบิ้ลซ้ำซ้อน
 $staff_queues = [];
-
 $sql_summary_bookings = "
     SELECT
         b.id as booking_id,
@@ -409,7 +409,7 @@ foreach ($summary_staffs as $st) {
             <?php include 'couponmanage.php'; ?>
         </main>
 
-    <script>
+<script>
     function switchTab(tab) {
         const summarySec = document.getElementById('section-summary');
         const queueSec   = document.getElementById('section-queue');
@@ -512,25 +512,6 @@ foreach ($summary_staffs as $st) {
 
     let editDatePicker;
 
-    function toggleCouponInput() {
-        const methodSelect = document.getElementById('payment_method_select');
-        const couponWrapper = document.getElementById('coupon_code_wrapper');
-        const couponInput   = document.getElementById('coupon_code_input');
-
-        if (methodSelect && couponWrapper) {
-            if (methodSelect.value === 'coupon') {
-                couponWrapper.classList.remove('hidden');
-                if (couponInput) couponInput.required = true;
-            } else {
-                couponWrapper.classList.add('hidden');
-                if (couponInput) {
-                    couponInput.required = false;
-                    couponInput.value = '';
-                }
-            }
-        }
-    }
-
     document.addEventListener("DOMContentLoaded", function() {
         updateClock();
         setInterval(updateClock, 1000);
@@ -578,7 +559,8 @@ foreach ($summary_staffs as $st) {
         if (document.getElementById('edit_birthdate_picker')) {
             editDatePicker = flatpickr("#edit_birthdate_picker", baseConfig);
         }
-
+        
+        // เลือกวันที่ queuetable
         if (summaryDatePicker) {
             flatpickr("#summary_date_picker", {
                 locale: "th",
@@ -596,7 +578,7 @@ foreach ($summary_staffs as $st) {
         }
     });
 
-    // ส่วนคำนวณของ Alpine.js (ต้องลงทะเบียนผ่าน Alpine.data)
+    // ส่วนคำนวณของ Alpine.js ควบคุม Reactive UI ในหน้าต่าง Modal จัดการทักษะบริการของพนักงาน (ติ๊กเลือก)
     document.addEventListener('alpine:init', () => {
         Alpine.data('staffSkillsComponent', () => ({
             openSkillsModal: false,
@@ -645,66 +627,6 @@ foreach ($summary_staffs as $st) {
             }
         }));
     });
-
-
-    
-</script>
-
-<!-- filter หมอนวดและวันที่ ใน Quatable -->
-<script>
-function applyQueueFilters() {
-    const staffSelect = document.getElementById('filter_staff');
-    const timeSelect = document.getElementById('filter_time_range');
-
-    const selectedStaffName = staffSelect.value.trim().toLowerCase();
-    const selectedTimeRange = timeSelect.value;
-
-    const table = document.querySelector('#section-summary table');
-    if (!table) return;
-    const rows = table.querySelectorAll('tbody tr');
-
-    rows.forEach(row => {
-        // ข้ามแถวรวม (<tfoot>) หรือแถวไม่มีข้อมูล
-        if (row.children.length <= 1) return;
-
-        // คอลัมน์ index 1 คือ ชื่อหมอ
-        const staffCell = row.children[1];
-        const staffText = staffCell ? staffCell.textContent.toLowerCase() : '';
-
-        // 1. เช็กเงื่อนไขชื่อหมอ
-        let matchStaff = !selectedStaffName || staffText.includes(selectedStaffName);
-
-        // ซ่อนคิวที่อยู่นอกช่วงเวลาที่เลือก โดยใช้เวลาเริ่มต้นของคิว
-        const queueBookings = row.querySelectorAll('.queue-booking');
-        let matchTime = !selectedTimeRange;
-
-        queueBookings.forEach(booking => {
-            const [hours, minutes] = booking.dataset.bookingTime.split(':').map(Number);
-            const bookingMinutes = (hours * 60) + minutes;
-            let matchesRange = true;
-
-            if (selectedTimeRange === 'morning') {
-                matchesRange = bookingMinutes >= 10 * 60 && bookingMinutes < 13 * 60;
-            } else if (selectedTimeRange === 'afternoon') {
-                matchesRange = bookingMinutes >= 13 * 60 && bookingMinutes < 17 * 60;
-            } else if (selectedTimeRange === 'evening') {
-                matchesRange = bookingMinutes >= 17 * 60 && bookingMinutes <= 22 * 60;
-            }
-
-            booking.hidden = !matchesRange;
-            if (matchesRange) matchTime = true;
-        });
-
-        // แสดงเฉพาะหมอที่มีคิวอยู่ในช่วงเวลานั้น และซ่อนคิวอื่นในแถวเดียวกันด้วย
-        row.style.display = (matchStaff && matchTime) ? '' : 'none';
-    });
-}
-
-function resetQueueFilters() {
-    document.getElementById('filter_staff').value = '';
-    document.getElementById('filter_time_range').value = '';
-    applyQueueFilters();
-}
 </script>
 </body>
 

@@ -19,15 +19,6 @@ foreach ($staff_skills_raw as $row) {
     $staff_skills_map[$row['staff_id']][] = (int)$row['service_id'];
 }
 
-// ดึงข้อมูลทักษะบริการของพนักงานทั้งหมด (staff_id => [service_ids])
-$stmt_staff_skills = $pdo->query("SELECT staff_id, service_id FROM staff_services");
-$staff_skills_raw = $stmt_staff_skills->fetchAll(PDO::FETCH_ASSOC);
-
-$staff_skills_map = [];
-foreach ($staff_skills_raw as $row) {
-    $staff_skills_map[$row['staff_id']][] = (int)$row['service_id'];
-}
-
 date_default_timezone_set('Asia/Bangkok');
 $today = date('Y-m-d');
 
@@ -145,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </select>
                     </div>
 
-                    <!-- วันที่จอง (ใช้ Flatpickr ปฏิทินแบบลูกค้า) -->
+                    <!-- วันที่จอง -->
                     <div>
                         <label class="block text-sm font-medium text-[#382214] mb-1">วันที่จอง</label>
                         <div class="relative">
@@ -203,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             INNER JOIN checkin c ON s.staff_id = c.staff_id
                             WHERE DATE(c.checkin_time) = :booking_date";
                 } else {
-                    // จองวันอื่น: ดึงพนักงานที่ไม่ได้หยุดประจำวันนั้น (เหมือนเดิม)
+                    // จองวันอื่น: ดึงพนักงานที่ไม่ได้หยุดประจำวันนั้น
                     $sql = "SELECT s.staff_id, s.name, s.nickname 
                             FROM staffs s 
                             WHERE (s.day_off IS NULL OR DAYNAME(:booking_date) != s.day_off)";
@@ -245,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt_services = $pdo->query("SELECT * FROM allservices WHERE status = 'active' ORDER BY category ASC, group_name ASC, id ASC");
                 $raw_services = $stmt_services->fetchAll(PDO::FETCH_ASSOC);
 
-                $services_by_cat = [];
+                $services_by_cat = []; 
                 foreach ($raw_services as $srv) {
                     $cat   = !empty($srv['category']) ? $srv['category'] : 'บริการทั่วไป';
                     $group = !empty($srv['group_name']) ? $srv['group_name'] : 'รายการบริการ';
@@ -283,7 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         return false;
                     },
 
-                    // 2. เช็คว่าหมอนวดคนนี้มีทักษะครบถ้วนตามบริการที่เลือกไว้หรือไม่
+                    // 2. เช็คว่าหมอนวดมีทักษะนวดตรงตามบริการที่ลูกค้าเลือกหรือไม่
                     isStaffQualified(staffId, currentPerson) {
                         if (!staffId) return true;
                         
@@ -298,7 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         });
                     },
 
-                    // 3. เช็คว่าหมอนวดติดคิวนวดช่วงเวลานี้หรือไม่ (Overlapping Check)
+                    // 3. เช็คว่าหมอนวดติดคิวนวดช่วงเวลานี้หรือไม่
                     isStaffBusy(staffId, currentPerson) {
                         if (!staffId) return false;
 
@@ -407,7 +398,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
                         <?php endfor; ?>
 
-                        <!-- MODAL POPUP SELECT SERVICE -->
+                        <!-- MODAL POPUP เลือกบริการ -->
                         <div x-show="openModal" 
                             x-transition:enter="transition ease-out duration-300"
                             x-transition:enter-start="opacity-0 scale-95"
@@ -430,6 +421,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                     get totalPrice() {
                                         return this.tempSelectedList.reduce((sum, item) => sum + parseInt(item.price), 0);
                                     },
+                                    <!-- เช็คว่าเกินเวลาปิดร้านไหม -->
                                     get isOverClosingTime() {
                                         const bookingTime = '<?= $_SESSION['admin_booking']['booking_time'] ?? '10:00' ?>';
                                         const [hours, minutes] = bookingTime.split(':').map(Number);
@@ -440,11 +432,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                                         return endMinutes > closeMinutes;
                                     },
+
                                     toggleService(item) {
                                         const index = this.tempSelectedList.findIndex(s => s.id === item.id);
                                         if (index > -1) {
                                             this.tempSelectedList.splice(index, 1);
                                         } else {
+                                            <!-- เช็คว่าเลือกเกิน 3 บริการไหม -->
                                             if (this.tempSelectedList.length >= 3) {
                                                 alert('สามารถเลือกบริการได้สูงสุด 3 รายการต่อท่าน');
                                                 return;

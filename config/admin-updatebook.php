@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo->beginTransaction();
 
-            // 1. อัปเดต staff_id และสถานะในตาราง bookings (ใช้คอลัมน์ id)
+            // 1. อัปเดต staff_id และสถานะในตาราง bookings
             if (!empty($staff_id)) {
                 $stmt_staff = $pdo->prepare("UPDATE bookings SET staff_id = :staff_id, status = 'confirmed' WHERE id = :b_id");
                 $stmt_staff->execute([

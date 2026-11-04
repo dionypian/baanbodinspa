@@ -57,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ORDER BY payment_id ASC
             ");
             $stmt_coupon_total->execute([':b_id' => $booking_id]);
+
             $coupon_records = [];
             foreach ($stmt_coupon_total->fetchAll(PDO::FETCH_ASSOC) as $coupon_record) {
                 $coupon_code_value = trim($coupon_record['coupon_code'] ?? '');
@@ -72,6 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
             }
 
+            // คัดกรองคูปองที่ซ้ำกัน
             $unique_coupon_records = [];
             foreach ($coupon_records as $coupon_record) {
                 $codes = $coupon_record['codes'];
@@ -106,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $coupon_total += $coupon_record['amount'];
             }
+            
             $has_face_massage_coupon = !empty($coupon_records)
                 && (int)($price_data['service_id'] ?? 0) === 35
                 && (int)($price_data['service_coupon_id'] ?? 0) === 3;

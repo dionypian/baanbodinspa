@@ -1,62 +1,3 @@
-<?php
-// --- ACTION 1: ระบุหมอนวดให้คิวจอง ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'assign_staff') {
-    $booking_id = $_POST['booking_id'] ?? null;
-    $staff_id   = !empty($_POST['staff_id']) ? $_POST['staff_id'] : null;
-
-    if ($booking_id && $staff_id) {
-        try {
-            $pdo->beginTransaction();
-
-            // ดึง booking_group_id ของคิวนี้
-            $stmt_get = $pdo->prepare("SELECT booking_group_id FROM bookings WHERE booking_id = :id OR id = :id");
-            $stmt_get->execute([':id' => $booking_id]);
-            $group_id = $stmt_get->fetchColumn();
-
-            // อัปเดต staff_id
-            $stmt_update = $pdo->prepare("UPDATE bookings SET staff_id = :staff_id WHERE booking_id = :id OR id = :id");
-            $stmt_update->execute([
-                ':staff_id' => $staff_id,
-                ':id'       => $booking_id
-            ]);
-
-            // เช็คว่าในกลุ่มยังมีคนที่ยังไม่ระบุหมออีกไหม
-            $stmt_check = $pdo->prepare("
-                SELECT COUNT(*) 
-                FROM bookings 
-                WHERE booking_group_id = :group_id 
-                AND (staff_id IS NULL OR staff_id = 0)
-            ");
-            $stmt_check->execute([':group_id' => $group_id]);
-            $unassigned_count = $stmt_check->fetchColumn();
-
-            if ($unassigned_count == 0) {
-                $stmt_confirm = $pdo->prepare("
-                    UPDATE bookings 
-                    SET status = 'confirmed' 
-                    WHERE booking_group_id = :group_id
-                ");
-                $stmt_confirm->execute([':group_id' => $group_id]);
-                $msg = "เลือกพนักงานครบทุกคนแล้ว! สถานะกลุ่มถูกเปลี่ยนเป็น 'ยืนยันแล้ว (confirmed)'";
-            } else {
-                $msg = "บันทึกพนักงานเรียบร้อย (ยังเหลือคิวที่ต้องเลือกพนักงานในกลุ่มนี้อีก " . $unassigned_count . " รายการ)";
-            }
-
-            $pdo->commit();
-            $msg_type = "success";
-
-        } catch (PDOException $e) {
-            $pdo->rollBack();
-            $msg = "เกิดข้อผิดพลาดจาก Database: " . $e->getMessage();
-            $msg_type = "error";
-        }
-    } else {
-        $msg = "กรุณาเลือกพนักงานนวดให้ถูกต้อง";
-        $msg_type = "error";
-    }
-}
-?>
-
 <!-- TAB 3: ส่วนจัดการบริการ -->
 <section id="section-service" class="space-y-6 hidden">
     <div class="flex justify-between items-center">
@@ -141,42 +82,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     <?php endif; ?>
                 </tbody>
             </table>
-        </div>
-    </div>
-
-    <div id="assignStaffModal" class="modal-backdrop fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="modal-content bg-[#FDFBF7] rounded-2xl p-6 w-full max-w-md shadow-2xl border border-[#E8E2D5]">
-            <div class="flex justify-between items-center pb-3 border-b border-[#E8E2D5] mb-4">
-                <h3 class="text-xl font-bold text-[#382214]">จัดสรรพนักงานนวด</h3>
-                <button onclick="closeModal('assignStaffModal')" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
-            </div>
-                
-            <form action="assignstaff.php" method="POST" class="space-y-4">
-                <input type="hidden" id="assign_booking_id" name="booking_id">
-
-                <div>
-                    <label class="block text-sm font-semibold text-[#382214] mb-1">บริการที่จอง</label>
-                    <input type="text" id="assign_service_name" readonly class="w-full border border-gray-200 bg-gray-100 rounded-xl p-2.5 text-sm text-gray-600">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-semibold text-[#382214] mb-1">วันที่และเวลาจอง</label>
-                    <input type="text" id="assign_booking_datetime" readonly class="w-full border border-gray-200 bg-gray-100 rounded-xl p-2.5 text-sm text-gray-600">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-semibold text-[#382214] mb-1">เลือกพนักงานนวด <span class="text-red-500">*</span></label>
-                    <select id="assign_staff_select" name="staff_id" required class="w-full border border-amber-300 bg-amber-50 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        <option value="">-- กรุณาเลือกพนักงาน --</option>
-                        <!-- ตัวเลือกหมอนวดที่ว่างจะถูกโหลดเข้าที่นี่ผ่าน JS -->
-                    </select>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-4">
-                    <button type="button" onclick="closeModal('assignStaffModal')" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-300 transition-colors">ยกเลิก</button>
-                    <button type="submit" class="px-5 py-2 bg-[#047857] text-white rounded-xl text-sm font-medium hover:bg-[#244735] transition-colors">บันทึกจัดสรร</button>
-                </div>
-            </form>
         </div>
     </div>
 

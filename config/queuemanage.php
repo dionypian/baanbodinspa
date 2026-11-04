@@ -1,114 +1,5 @@
 <?php
 require_once 'auto_assign.php';
-
-// --- ACTION 2: แอดมินสร้างคิวจองเอง (Walk-in / โทรจอง) ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'admin_create_booking') {
-    $cus_name       = trim($_POST['cus_name'] ?? '');
-    $cus_phone      = trim($_POST['cus_phone'] ?? '');
-    $booking_date   = $_POST['booking_date'] ?? '';
-    $booking_time   = $_POST['booking_time'] ?? '';
-    $customer_count = $_POST['customer_count'] ?? 1;
-    $service_id     = $_POST['service_id'] ?? null;
-    $staff_id       = !empty($_POST['staff_id']) ? $_POST['staff_id'] : null;
-
-    if (!empty($cus_name) && !empty($cus_phone) && !empty($booking_date) && !empty($booking_time) && !empty($service_id)) {
-        try {
-            $pdo->beginTransaction();
-
-            // 1. ตรวจสอบเงื่อนไขเวลาปิดร้าน 23:00 น.
-            $stmt_srv = $pdo->prepare("SELECT duration FROM allservices WHERE id = :id");
-            $stmt_srv->execute([':id' => $service_id]);
-            $duration = $stmt_srv->fetchColumn() ?: 60;
-
-            $start_timestamp   = strtotime("$booking_date $booking_time");
-            $end_timestamp     = $start_timestamp + ($duration * 60);
-            $closing_timestamp = strtotime("$booking_date 23:00:00");
-
-            if ($end_timestamp > $closing_timestamp) {
-                throw new Exception("เวลาสิ้นสุดบริการเกินเวลาปิดร้าน (23:00 น.) กรุณาเลือกเวลาใหม่");
-            }
-
-            $is_same_day = $booking_date === date('Y-m-d');
-            if ($is_same_day) {
-                $planned_staff_ids = planSameDayStaffAssignments($pdo, $booking_date, $booking_time, [[
-                    'staff_id' => $staff_id,
-                    'service_ids' => [(int)$service_id]
-                ]]);
-                $staff_id = $planned_staff_ids[0];
-            }
-
-            // 2. ค้นหา/สร้างข้อมูลลูกค้าด้วยเบอร์โทรศัพท์
-            $stmt_cus = $pdo->prepare("SELECT cus_id FROM customers WHERE phone = :phone LIMIT 1");
-            $stmt_cus->execute([':phone' => $cus_phone]);
-            $cus_id = $stmt_cus->fetchColumn();
-
-            if (!$cus_id) {
-                $stmt_ins_cus = $pdo->prepare("INSERT INTO customers (name, phone) VALUES (:name, :phone)");
-                $stmt_ins_cus->execute([':name' => $cus_name, ':phone' => $cus_phone]);
-                $cus_id = $pdo->lastInsertId();
-            }
-
-            // 3. กำหนดสถานะ
-            $booking_group_id = 'WALK-' . date('YmdHis') . '-' . rand(100, 999);
-            $status = !empty($staff_id) ? 'confirmed' : 'pending';
-
-            // 4. บันทึกลงตาราง bookings
-            $stmt_ins_b = $pdo->prepare("
-                INSERT INTO bookings (
-                    booking_group_id, 
-                    cus_id, 
-                    staff_id, 
-                    customer_count, 
-                    booking_date, 
-                    booking_time, 
-                    status, 
-                    created_at
-                ) VALUES (
-                    :booking_group_id, 
-                    :cus_id, 
-                    :staff_id, 
-                    :customer_count, 
-                    :booking_date, 
-                    :booking_time, 
-                    :status, 
-                    NOW()
-                )
-            ");
-
-            $stmt_ins_b->execute([
-                ':booking_group_id' => $booking_group_id,
-                ':cus_id'           => $cus_id,
-                ':staff_id'         => $staff_id,
-                ':customer_count'   => $customer_count,
-                ':booking_date'     => $booking_date,
-                ':booking_time'     => $booking_time,
-                ':status'           => $status
-            ]);
-
-            $new_booking_id = $pdo->lastInsertId();
-
-            // 5. บันทึกลงตาราง booking_items
-            $stmt_ins_item = $pdo->prepare("INSERT INTO booking_items (booking_id, service_id) VALUES (:b_id, :s_id)");
-            $stmt_ins_item->execute([
-                ':b_id' => $new_booking_id,
-                ':s_id' => $service_id
-            ]);
-
-            $pdo->commit();
-            $msg = "บันทึกการจองสำหรับแอดมินเรียบร้อยแล้ว! (รหัสกลุ่ม: {$booking_group_id})";
-            $msg_type = "success";
-
-        } catch (Exception $e) {
-            $pdo->rollBack();
-            $msg = "เกิดข้อผิดพลาด: " . $e->getMessage();
-            $msg_type = "error";
-        }
-    } else {
-        $msg = "กรุณากรอกข้อมูลให้ครบถ้วน";
-        $msg_type = "error";
-    }
-}
-
 ?>
 
 <!-- TAB 2: ส่วนจัดการคิวจอง (Default Open) -->
@@ -132,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             id="queue_date_picker"
             name="filter_date"
             value="<?= htmlspecialchars($selected_date) ?>"
-            class="bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm font-semibold text-[#382214] bg-amber-50/50 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer text-center w-44"
+            class="bg-white border border-gray-300 rounded-xl px-3 py-2 text-sm font-semibold text-[#382214] bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer text-center w-44"
         >
         <input
             type="text"
@@ -167,6 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
                         $total_price = 0.0;
 
+                        // คำนวณราคารวม
                         if (!empty($items)) {
                             $total_price = (float) array_sum(array_column($items, 'price'));
                         } elseif (!empty($b['default_price'])) {
@@ -174,11 +66,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         } elseif (!empty($b['price'])) {
                             $total_price = (float) $b['price'];
                         }
-
+                        
+                        // คำนวณเวลารวม
                         $total_duration = !empty($items)
                             ? array_sum(array_column($items, 'duration'))
                             : ($b['default_duration'] ?? 60);
 
+                        // ดึงรายชื่อหมอที่ว่างไปใช้ตอนแก้ไขคิว
                         $available_staffs_for_this_booking = getAvailableStaffs(
                             $pdo,
                             $b['booking_date'],
@@ -200,12 +94,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
                             <!-- คอลัมน์บริการที่เลือก -->
                             <td class="p-3.5">
+                                <!-- เลือกหลายบริการ -->
                                 <?php if (!empty($items)): ?>
                                     <ul class="list-disc list-inside text-base space-y-0.5">
                                         <?php foreach ($items as $item): ?>
                                             <li><?= htmlspecialchars($item['service_name']) ?> (<?= $item['duration'] ?> นาที)</li>
                                         <?php endforeach; ?>
                                     </ul>
+                                <!-- เลือกบริการเดียว -->
                                 <?php elseif (!empty($b['default_service_name'])): ?>
                                     <div class="text-base font-medium text-gray-800">
                                         <?= htmlspecialchars($b['default_service_name']) ?> (<?= $b['default_duration'] ?> นาที)
@@ -214,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                     <span class="text-base text-gray-400">ไม่ระบุบริการ</span>
                                 <?php endif; ?>
                                 
-                                <!-- แสดงช่องทางชำระเงินเล็กๆ เมื่อสำเร็จแล้ว -->
+                                <!-- แสดงช่องทางชำระเงินเล็กๆ -->
                                 <?php if ($b['status'] === 'completed' && !empty($b['payment_method'])): ?>
                                     <div class="mt-1 text-[14px] text-gray-500">
                                         ชำระโดย: <span class="font-semibold uppercase text-amber-800"><?= htmlspecialchars($b['payment_method']) ?></span>
@@ -225,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                             <!-- คอลัมน์หมอนวด -->
                             <td class="p-3.5 text-lg font-bold">
                                 <?php if (!empty($b['staff_nickname'])): ?>
-                                    <span class="px-2.5 py-1">
+                                    <span>
                                         หมอ<?= htmlspecialchars($b['staff_nickname']) ?>
                                     </span>
                                 <?php else: ?>
@@ -234,11 +130,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                     </span>
                                 <?php endif; ?>
                             </td>
-
+                            
+                            <!-- คอลัมน์ราคา -->
                             <td class="p-3.5 font-bold text-[#047857]">
                                 <?= number_format($total_price) ?> ฿
                             </td>
-
+                            
+                            <!-- คอลัมน์สถานะ -->
                             <td class="p-3.5">
                                 <?php if ($b['status'] === 'confirmed'): ?>
                                     <span class="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-base font-semibold">Confirmed</span>
@@ -250,9 +148,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                     <span class="px-2.5 py-1 bg-gray-100 text-gray-800 rounded-full text-base font-semibold"><?= ucfirst($b['status']) ?></span>
                                 <?php endif; ?>
                             </td>
-
+                            
+                            <!-- คอลัมม์จัดการ -->
                             <td class="p-3.5 text-center space-x-1">
-                                <!-- เงื่อนไข 1: แสดงปุ่มแก้ไขเฉพาะกรณีที่สถานะยังไม่สำเร็จ (completed) -->
+                                <!-- เงื่อนไข 1: แสดงปุ่มแก้ไขตอนสถานะเป็น panding / confirmed -->
                                 <?php if ($b['status'] !== 'completed' && $b['status'] !== 'cancelled'): ?>
                                     <button
                                         type="button"
@@ -267,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                     </button>
                                 <?php endif; ?>
 
-                                <!-- เงื่อนไข 2: กรณีชำระเงินโอนเรียบร้อยแล้ว (completed + transfer) ให้แสดงปุ่มอัปโหลดสลิปแทน -->
+                                <!-- เงื่อนไข 2: กรณีชำระเงิน completed + transfer แสดงปุ่มอัปโหลดสลิป -->
                                 <?php if ($b['status'] === 'completed' && ($b['payment_method'] ?? '') === 'transfer'): ?>
                                     <button
                                         type="button"
@@ -277,13 +176,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                         <span><?= !empty($b['slip_image']) ? 'ดู/เปลี่ยนสลิป' : 'อัปโหลดสลิป' ?></span>
                                     </button>
                                 <?php endif; ?>
-
+                                
+                                <!-- เตรียมข้อมูลส่งให้ openCompleteModal -->
                                 <?php if ($b['status'] === 'confirmed'): 
                                     $service_names_str = !empty($items) 
                                         ? implode(', ', array_column($items, 'service_name')) 
                                         : ($b['default_service_name'] ?? 'ไม่ระบุบริการ');
 
-                                    // 🟢 คำนวณส่วนลดจากคูปอง (นับจำนวนคูปองที่ผูกไว้ ใบละ 300 บาท)
+                                    // เตรียมข้อมูลคูปอง
                                     $coupon_codes_raw = $b['coupon_code'] ?? '';
                                     $coupon_list = array_filter(array_map('trim', explode(',', $coupon_codes_raw)));
                                     $coupon_count = count($coupon_list);
@@ -299,7 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                                         ? $total_price
                                         : $coupon_count * 300;
 
-                                    // ยอดเงินส่วนต่างคงเหลือที่ต้องเก็บเพิ่มจากลูกค้า (เช่น 450 - 300 = 150)
+                                    // ส่วนต่างคงเหลือที่ต้องเก็บเพิ่มจากลูกค้า กรณีใช้คูปองไทยนวด 1.5H
                                     $remaining_price = max(0, $total_price - $coupon_discount);
                                 ?>
                                     <button
@@ -518,116 +418,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         </div>
     </div>
 
-    <!-- MODAL: แอดมินจองคิว (Walk-in / โทรจอง) -->
-    <div id="adminBookingModal" class="modal-backdrop fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-        <div class="modal-content bg-[#FDFBF7] rounded-2xl p-6 w-full max-w-xl shadow-2xl border border-[#E8E2D5] max-h-[90vh] overflow-y-auto">
-            <div class="flex justify-between items-center pb-3 border-b border-[#E8E2D5] mb-4">
-                <h3 class="text-xl font-bold text-[#382214]">📌 จองคิวใหม่ (Walk-in / โทรจอง)</h3>
-                <button onclick="closeModal('adminBookingModal')" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
-            </div>
-                
-            <form action="dashboard.php" method="POST" class="space-y-4">
-                <input type="hidden" name="action" value="admin_create_booking">
-
-                <!-- 1. ข้อมูลลูกค้า (สำหรับแอดมินกรอก) -->
-                <div class="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
-                    <h4 class="font-bold text-sm text-[#382214]">👤 ข้อมูลลูกค้า</h4>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">ชื่อลูกค้า <span class="text-red-500">*</span></label>
-                            <input type="text" name="cus_name" required placeholder="เช่น คุณสมชาย" class="w-full border border-gray-300 rounded-xl p-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">เบอร์โทรศัพท์ <span class="text-red-500">*</span></label>
-                            <input type="tel" name="cus_phone" required placeholder="0812345678" class="w-full border border-gray-300 rounded-xl p-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 2. เลือกวัน เวลา และจำนวนผู้ใช้บริการ -->
-                <div class="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
-                    <h4 class="font-bold text-sm text-[#382214]">📅 วันที่และเวลาจอง</h4>
-                    <div class="grid grid-cols-3 gap-3">
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">วันที่ <span class="text-red-500">*</span></label>
-                            <input type="date" name="booking_date" required value="<?= date('Y-m-d') ?>" class="w-full border border-gray-300 rounded-xl p-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">เวลาเริ่ม <span class="text-red-500">*</span></label>
-                            <select name="booking_time" required class="w-full border border-gray-300 rounded-xl p-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                                <?php
-                                for ($h = 10; $h <= 21; $h++) {
-                                    foreach (['00', '30'] as $m) {
-                                        $t = sprintf('%02d:%s', $h, $m);
-                                        echo "<option value='{$t}'>{$t} น.</option>";
-                                    }
-                                }
-                                ?>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">จำนวนคน</label>
-                            <select name="customer_count" class="w-full border border-gray-300 rounded-xl p-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                                <option value="1">1 ท่าน</option>
-                                <option value="2">2 ท่าน</option>
-                                <option value="3">3 ท่าน</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 3. เลือกบริการและพนักงาน -->
-                <div class="bg-white p-4 rounded-xl border border-gray-200 space-y-3">
-                    <h4 class="font-bold text-sm text-[#382214]">💆‍♂️ รายการบริการและพนักงาน</h4>
-                        
-                    <div class="space-y-3">
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">บริการ <span class="text-red-500">*</span></label>
-                            <select name="service_id" required class="w-full border border-gray-300 rounded-xl p-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                                <option value="">-- เลือกรายการบริการ --</option>
-                                <?php
-                                $stmt_srv = $pdo->query("SELECT id, name, duration, price FROM allservices WHERE status = 'active' ORDER BY id ASC");
-                                while ($srv = $stmt_srv->fetch(PDO::FETCH_ASSOC)) {
-                                    echo "<option value='{$srv['id']}'>{$srv['name']} ({$srv['duration']} นาที - {$srv['price']} บาท)</option>";
-                                }
-                                ?>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-semibold text-[#382214] mb-1">เลือกพนักงานนวด</label>
-                            <select name="staff_id" class="w-full border border-gray-300 rounded-xl p-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]">
-                                <option value="">-- ร้านจัดสรรให้ (ไม่ระบุ) --</option>
-                                <?php
-                                $stmt_st = $pdo->query("SELECT staff_id, nickname, name FROM staffs ORDER BY staff_id ASC");
-                                while ($st = $stmt_st->fetch(PDO::FETCH_ASSOC)) {
-                                    $st_name = !empty($st['nickname']) ? $st['nickname'] : $st['name'];
-                                    echo "<option value='{$st['staff_id']}'>หมอ {$st_name}</option>";
-                                }
-                                ?>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ปุ่มแอ็กชัน -->
-                <div class="flex justify-end gap-3 pt-3 border-t border-[#E8E2D5]">
-                    <button type="button" onclick="closeModal('adminBookingModal')" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:bg-gray-300 transition-colors">
-                        ยกเลิก
-                    </button>
-                    <button type="submit" class="px-5 py-2 bg-[#047857] text-white rounded-xl text-sm font-medium hover:bg-[#065f46] transition-colors shadow">
-                        บันทึกจองคิว
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
 </section>
 <script>
-    function openAdminBookingModal() {
-        openModal('adminBookingModal');
-    }
-
     function openEditBookingModal(booking, currentItems, availableStaffs) {
         const bookingId = booking.booking_id || booking.id || '';
         
@@ -654,7 +446,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             if (booking.staff_id && !currentStaffIncluded) {
                 const opt = document.createElement('option');
                 opt.value = booking.staff_id;
-                opt.textContent = `หมอ ${booking.staff_nickname || booking.staff_name} (หมอประจำคิวปัจจุบัน)`;
+                opt.textContent = `หมอ ${booking.staff_nickname || booking.staff_name} (หมอคิวปัจจุบัน)`;
                 opt.selected = true;
                 staffSelect.insertBefore(opt, staffSelect.children[1]);
             }
@@ -682,12 +474,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
     
     const PromptPay_ID = "0966343365";
-
     function openCompleteModal(bookingId, originalPrice, couponDiscount, remainingPrice, serviceNames, paymentMethod, couponCode) {
         document.getElementById('complete_booking_id').value = bookingId;
         document.getElementById('complete_booking_id_text').innerText = bookingId;
         
-        // แสดงราคารวมเดิม และส่วนลด
+        // แสดงราคารวมเดิมก่อนหักส่วนลด
         document.getElementById('complete_original_price').innerText = Number(originalPrice).toLocaleString();
         
         const discountRow = document.getElementById('coupon_discount_row');
@@ -698,7 +489,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             discountRow.classList.add('hidden');
         }
 
-        // ยอดที่ต้องจ่ายจริง
+        // ยอดสุทธิ
         document.getElementById('complete_total_price').innerText = Number(remainingPrice).toLocaleString();
         
         const serviceSpan = document.getElementById('qr_service_text');
@@ -707,9 +498,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
 
         const modal = document.getElementById('completeModal');
-        // 🟢 เก็บยอดส่วนต่างคงเหลือไว้เจน QR Code
-        modal.dataset.totalPrice = remainingPrice; 
+        // เก็บยอดส่วนต่างคงเหลือไว้เจน QR Code
+        modal.dataset.totalPrice = remainingPrice;
 
+        // ตอนลูกค้าจองมีคูปองที่ใช้ไหม
         const hasAutoCoupon = (paymentMethod === 'coupon' || (couponCode && couponCode.trim() !== ''));
         modal.dataset.hasAutoCoupon = hasAutoCoupon ? 'true' : 'false';
 
@@ -720,14 +512,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             couponOption.disabled = hasAutoCoupon && remainingPrice > 0;
         }
 
-        // ถ้าจ่ายด้วยคูปองเต็มจำนวน (ยอดเหลือ 0 บาท) ให้เลือกแท็บ คูปอง
+        // ถ้าจ่ายด้วยคูปองไม่มีเก็บเพิ่ม
         if (remainingPrice === 0 && hasAutoCoupon) {
             select.value = 'coupon';
         } else {
-            // ถ้ามีส่วนต่าง (เช่น 90 นาที เหลือ 150 บาท) ให้ Default เป็น เงินสด ให้แอดมินเลือกเก็บเงิน
+            // ถ้ามีส่วนต่าง ให้ Default เป็น เงินสด ให้แอดมินเลือกเก็บเงิน
             select.value = 'cash'; 
         }
-
+        
+        // ถ้าคูปองจ่ายหน้าร้าน
         if (couponInput) {
             couponInput.value = couponCode || '';
         }
@@ -762,7 +555,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     couponNote.innerText = "*คูปองถูกผูกกับรายการจองนี้อัตโนมัติ ไม่สามารถแก้ไขได้*";
                 }
             } else {
-                // แอดมินเลือกคูปองเอง -> ปลดล็อกให้พิมพ์รหัสคูปองได้
+                // ลูกค้าจ่ายคูปองหน้าร้าน -> ให้พิมพ์รหัสคูปองได้
                 if (couponInput) {
                     couponInput.readOnly = false;
                     couponInput.required = true;

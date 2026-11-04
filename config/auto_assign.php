@@ -2,12 +2,42 @@
 require_once 'db-connect.php';
 date_default_timezone_set('Asia/Bangkok');
 
+// ฟังก์ชันช่วยเช็กว่า หมอนวดว่างในเวลาดังกล่าวหรือไม่
+function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration_minutes, $current_booking_id) {
+    $start_dt = date('Y-m-d H:i:s', strtotime("$booking_date $booking_time"));
+    $end_dt   = date('Y-m-d H:i:s', strtotime("$start_dt + {$duration_minutes} minutes"));
+
+    $sql = "SELECT COUNT(*) FROM bookings b
+            JOIN booking_items bi ON b.id = bi.booking_id
+            JOIN allservices srv ON bi.service_id = srv.id
+            WHERE b.staff_id = :staff_id
+              AND b.booking_date = :b_date
+              AND b.status IN ('pending', 'confirmed', 'completed')
+              AND b.id != :current_b_id
+              AND (
+                  TIMESTAMP(b.booking_date, b.booking_time) < :end_dt
+                  AND ADDDATE(TIMESTAMP(b.booking_date, b.booking_time), INTERVAL srv.duration MINUTE) > :start_dt
+              )";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        ':staff_id'       => $staff_id,
+        ':b_date'         => $booking_date,
+        ':end_dt'         => $end_dt,
+        ':start_dt'       => $start_dt,
+        ':current_b_id'   => $current_booking_id
+    ]);
+
+    return $stmt->fetchColumn() == 0; // ถ้ารับคิวไม่ได้ ( overlap ) จะคืนค่า false
+}
+
+// ระบบแจกงานหมอนวดอัตโนมัติ
 function autoAssignStaffToBookings($pdo, $target_date = null) {
     if (!$target_date) {
         $target_date = date('Y-m-d');
     }
 
-    // 1. ดึงรายชื่อหมอนวดที่ Check-in (เรียงจากจำนวนงานน้อยสุด > คนมาเช้าสุดขึ้นก่อน)
+    // 1. ดึงรายชื่อหมอนวดที่ Check-in (เรียงจากจำนวนงานน้อยสุด และ คนมาเช้าสุดขึ้นก่อน)
     $sql_checkin = "SELECT 
                         c.staff_id, 
                         c.checkin_time,
@@ -25,11 +55,9 @@ function autoAssignStaffToBookings($pdo, $target_date = null) {
         ':checkin_date' => $target_date
     ]);
     $checked_in_staffs = $stmt_c->fetchAll(PDO::FETCH_ASSOC);
-
     if (empty($checked_in_staffs)) {
         return ['status' => 'warning', 'message' => 'ยังไม่มีหมอนวดเข้างาน (Check-in) ในวันนี้'];
     }
-
     // Extract เอาเฉพาะ staff_id ตามลำดับมาเช้า-มาสาย
     $staff_priority_ids = array_column($checked_in_staffs, 'staff_id');
 
@@ -41,7 +69,7 @@ function autoAssignStaffToBookings($pdo, $target_date = null) {
         $staff_skills[$row['staff_id']][] = (int)$row['service_id'];
     }
 
-    // 3. ดึงคิวจองที่ยังไม่ได้เลือกหมอนวด (staff_id IS NULL) ในวันที่กำหนด
+    // 3. ดึงคิวจองที่ยังไม่ได้เลือกหมอนวดในวันที่กำหนด
     // คำนวณค่าคอมมิชชันรวม (Total Commission) และระยะเวลารวม (Total Duration)
     $sql_unassigned = "
         SELECT 
@@ -64,13 +92,11 @@ function autoAssignStaffToBookings($pdo, $target_date = null) {
     $stmt_un = $pdo->prepare($sql_unassigned);
     $stmt_un->execute([':target_date' => $target_date]);
     $unassigned_bookings = $stmt_un->fetchAll(PDO::FETCH_ASSOC);
-
     if (empty($unassigned_bookings)) {
         return ['status' => 'info', 'message' => 'ไม่มีคิวจองที่รอการมอบหมายหมอนวด'];
     }
 
     $assigned_count = 0;
-
     // 4. วนลูปจ่ายงานทีละใบจอง (เริ่มจากค่าคอมมิชชันสูงสุดก่อน)
     foreach ($unassigned_bookings as $booking) {
         $b_id       = $booking['booking_id'];
@@ -131,37 +157,6 @@ function autoAssignStaffToBookings($pdo, $target_date = null) {
         'status'  => 'success', 
         'message' => "จัดคิวแมตช์หมอนวดสำเร็จจำนวน {$assigned_count} รายการ"
     ];
-}
-
-/**
- * ฟังก์ชันช่วยเช็กว่า หมอนวดว่างในเวลาดังกล่าวหรือไม่
- */
-function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration_minutes, $current_booking_id) {
-    $start_dt = date('Y-m-d H:i:s', strtotime("$booking_date $booking_time"));
-    $end_dt   = date('Y-m-d H:i:s', strtotime("$start_dt + {$duration_minutes} minutes"));
-
-    $sql = "SELECT COUNT(*) FROM bookings b
-            JOIN booking_items bi ON b.id = bi.booking_id
-            JOIN allservices srv ON bi.service_id = srv.id
-            WHERE b.staff_id = :staff_id
-              AND b.booking_date = :b_date
-              AND b.status IN ('pending', 'confirmed', 'completed')
-              AND b.id != :current_b_id
-              AND (
-                  TIMESTAMP(b.booking_date, b.booking_time) < :end_dt
-                  AND ADDDATE(TIMESTAMP(b.booking_date, b.booking_time), INTERVAL srv.duration MINUTE) > :start_dt
-              )";
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute([
-        ':staff_id'       => $staff_id,
-        ':b_date'         => $booking_date,
-        ':end_dt'         => $end_dt,
-        ':start_dt'       => $start_dt,
-        ':current_b_id'   => $current_booking_id
-    ]);
-
-    return $stmt->fetchColumn() == 0; // ถ้ารับคิวไม่ได้ ( overlap ) จะคืนค่า false
 }
 
 function planSameDayStaffAssignments($pdo, $booking_date, $booking_time, array $items) {
@@ -295,7 +290,7 @@ function planSameDayStaffAssignments($pdo, $booking_date, $booking_time, array $
                 'end' => $booking_end
             ];
 
-            // 🟢 เพิ่มจำนวนงานสะสมของหมอคนที่ได้งาน
+            // เพิ่มจำนวนงานสะสมของหมอคนที่ได้งาน
             $staff_job_counts[$staff_id]['count']++;
             break;
         }

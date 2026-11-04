@@ -27,7 +27,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         if (!empty($group_name)) {
             $stmt = $conn->prepare("INSERT INTO allservices (category, group_name, name, description, duration, price, commission, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            // ชนิดข้อมูล: s(cat), s(group), s(name), s(desc), i(dur), d(price), i(comm), s(status)
             $stmt->bind_param("ssssidis", $category, $group_name, $name, $description, $duration, $price, $commission, $status);
             
             if ($stmt->execute()) {
@@ -51,8 +50,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         if ($id > 0 && !empty($group_name)) {
             $stmt = $conn->prepare("UPDATE allservices SET category = ?, group_name = ?, name = ?, description = ?, duration = ?, price = ?, commission = ?, status = ? WHERE id = ?");
-            
-            // 🟢 แก้ไขตรงนี้: เปลี่ยนจาก "ssssidssi" เป็น "ssssidisi" (i ตัวที่ 7 คือ $commission)
             $stmt->bind_param("ssssidisi", $category, $group_name, $name, $description, $duration, $price, $commission, $status, $id);
 
             if ($stmt->execute()) {

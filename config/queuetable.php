@@ -74,7 +74,6 @@
                     
                     <th class="border border-gray-400 p-2.5" colspan="4">คิวจอง</th>
                     
-                    <!-- สรุปรายรับแยกตามช่องทาง -->
                     <th class="border border-gray-400 p-0" colspan="4">
                         <div class="p-1.5 border-b border-gray-400 font-bold">รวมรายรับ</div>
                         <div class="grid grid-cols-4 divide-x divide-gray-400 text-sm font-semibold">
@@ -122,6 +121,7 @@
                                 $stmt_pay->execute([':b_id' => $booking_id]);
                                 $payment_records = $stmt_pay->fetchAll(PDO::FETCH_ASSOC);
 
+                                // คัดแยกประเภทการชำระเงิน
                                 $coupon_records = [];
                                 $latest_channel_payments = [];
                                 $pending_records = [];
@@ -172,6 +172,7 @@
                                     }
                                 }
 
+                                // ตัดคูปองที่ซ้ำกัน
                                 $unique_coupon_records = [];
                                 foreach ($coupon_records as $coupon_record) {
                                     $codes = $coupon_record['codes'];
@@ -186,7 +187,8 @@
                                         $unique_coupon_records[$signature] = $coupon_record;
                                     }
                                 }
-
+                                
+                                // กรณีที่ใช้คูปองหลายใบ
                                 $combined_coupon_codes = [];
                                 foreach ($unique_coupon_records as $coupon_record) {
                                     if (count($coupon_record['codes']) > 1) {
@@ -196,6 +198,7 @@
                                     }
                                 }
 
+                                // กรณีใช้คูปองใบเดียว
                                 $payment_details = [];
                                 foreach ($unique_coupon_records as $coupon_record) {
                                     if (
@@ -210,6 +213,8 @@
                                         'method' => $coupon_record['method']
                                     ];
                                 }
+
+                                // กรณีใช้คูปองและจ่ายส่วนต่างเพิ่ม
                                 $coupon_amount = array_sum(array_column($payment_details, 'amount'));
                                 $remaining_paid_amount = $status === 'completed'
                                     ? max(0, $service_price - $coupon_amount)
@@ -225,10 +230,12 @@
                                     }
                                 }
 
+                                // กรณียังไม่ชำระ
                                 if ($status !== 'completed') {
                                     $payment_details = array_merge($payment_details, $pending_records);
                                 }
 
+                                // ชำระแล้วแต่ไม่พบประวัติชำระ
                                 if (empty($payment_records) && $status === 'completed') {
                                     $method = strtolower(trim($q['payment_method'] ?? 'cash'));
                                     $fallback = [
@@ -247,6 +254,7 @@
 
                                 $booking_payment_details[$booking_id] = $payment_details;
 
+                                // รวมยอดชำระแต่ละประเภท
                                 if ($status === 'completed') {
                                     foreach ($payment_details as $payment_detail) {
                                         if ($payment_detail['method'] === 'cash') {
@@ -261,7 +269,7 @@
                                     }
                                 }
 
-                                // 🟢 2. ค่ามือหมอ (สามารถเลือกได้ว่าต้องการคิดเฉพาะ completed หรือทุกคิวที่ confirmed)
+                                // ยอดค่ามือหมอ
                                 if ($status === 'completed' || $status === 'confirmed') {
                                     $hand_fee += (int)($q['hand_fee'] ?? 0);
                                 }
@@ -375,3 +383,59 @@
     </div>
     
 </section>
+<script>
+// filter หมอนวดและวันที่ ใน queuetable
+function applyQueueFilters() {
+    const staffSelect = document.getElementById('filter_staff');
+    const timeSelect = document.getElementById('filter_time_range');
+
+    const selectedStaffName = staffSelect.value.trim().toLowerCase();
+    const selectedTimeRange = timeSelect.value;
+
+    const table = document.querySelector('#section-summary table');
+    if (!table) return;
+    const rows = table.querySelectorAll('tbody tr');
+
+    rows.forEach(row => {
+        // ข้ามแถวรวม (<tfoot>) หรือแถวไม่มีข้อมูล
+        if (row.children.length <= 1) return;
+
+        // คอลัมน์ index 1 คือ ชื่อหมอ
+        const staffCell = row.children[1];
+        const staffText = staffCell ? staffCell.textContent.toLowerCase() : '';
+
+        // 1. เช็กเงื่อนไขชื่อหมอ
+        let matchStaff = !selectedStaffName || staffText.includes(selectedStaffName);
+
+        // ซ่อนคิวที่อยู่นอกช่วงเวลาที่เลือก โดยใช้เวลาเริ่มต้นของคิว
+        const queueBookings = row.querySelectorAll('.queue-booking');
+        let matchTime = !selectedTimeRange;
+
+        queueBookings.forEach(booking => {
+            const [hours, minutes] = booking.dataset.bookingTime.split(':').map(Number);
+            const bookingMinutes = (hours * 60) + minutes;
+            let matchesRange = true;
+
+            if (selectedTimeRange === 'morning') {
+                matchesRange = bookingMinutes >= 10 * 60 && bookingMinutes < 13 * 60;
+            } else if (selectedTimeRange === 'afternoon') {
+                matchesRange = bookingMinutes >= 13 * 60 && bookingMinutes < 17 * 60;
+            } else if (selectedTimeRange === 'evening') {
+                matchesRange = bookingMinutes >= 17 * 60 && bookingMinutes <= 22 * 60;
+            }
+
+            booking.hidden = !matchesRange;
+            if (matchesRange) matchTime = true;
+        });
+
+        // แสดงเฉพาะหมอที่มีคิวอยู่ในช่วงเวลานั้น และซ่อนคิวอื่นในแถวเดียวกันด้วย
+        row.style.display = (matchStaff && matchTime) ? '' : 'none';
+    });
+}
+
+function resetQueueFilters() {
+    document.getElementById('filter_staff').value = '';
+    document.getElementById('filter_time_range').value = '';
+    applyQueueFilters();
+}   
+</script>

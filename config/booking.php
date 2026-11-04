@@ -798,7 +798,8 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
             </div>
         </div>
     </div>
-
+    
+    <!-- เช็คว่าลูกค้าใส่เบอร์ยัง -->
     <div x-show="showPhoneModal" 
          x-cloak 
          x-transition:enter="transition ease-out duration-300"

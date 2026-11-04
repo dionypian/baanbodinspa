@@ -12,7 +12,7 @@ if ($res_srv && $res_srv->num_rows > 0) {
     }
 }
 
-// 2. ดึงทักษะหมอนวดทั้งหมดเตรียมไว้
+// 2. ดึงทักษะหมอนวดที่ทำได้ทั้งหมด
 $staff_skills_map = [];
 $res_sk = $conn_srv->query("SELECT staff_id, service_id FROM staff_services");
 if ($res_sk && $res_sk->num_rows > 0) {
@@ -57,7 +57,7 @@ $conn_srv->close();
                             this.selectedServiceIds.includes(Number(srv.id))
                         );
                     },
-
+                    <!-- ติ๊กเลือก -->
                     toggleGroup(group, isChecked) {
                         const serviceIds = group.services.map(srv => srv.id);
                         if (isChecked) {
@@ -73,7 +73,7 @@ $conn_srv->close();
                         }
                     }
                 }"
->
+            >
 
     <div class="flex justify-between items-center">
         <h3 class="text-2xl font-bold text-[#382214]">รายชื่อพนักงานทั้งหมด</h3>

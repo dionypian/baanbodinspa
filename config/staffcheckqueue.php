@@ -24,13 +24,14 @@ try {
         FROM bookings b
         LEFT JOIN allservices s ON b.service_id = s.id
         LEFT JOIN customers c ON b.cus_id = c.cus_id
-        WHERE b.staff_id = :staff_id AND DATE(b.booking_time) = :booking_date
+        WHERE b.staff_id = :staff_id AND ((b.booking_date IS NOT NULL AND b.booking_date = :booking_date1) OR (b.booking_time LIKE :booking_date_like))
         ORDER BY b.booking_time ASC";
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
         ':staff_id'     => $staff_id,
-        ':booking_date' => $selected_date
+        ':booking_date1' => $selected_date,
+        ':booking_date_like' => $selected_date . '%'
     ]);
     $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
