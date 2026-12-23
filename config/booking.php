@@ -21,7 +21,7 @@ foreach ($staff_skills_raw as $row) {
 
 date_default_timezone_set('Asia/Bangkok');
 $today = date('Y-m-d');
-// $min_booking_time = date('H:i', strtotime('+1 hour'));
+//$min_booking_time = date('H:i', strtotime('+1 hour'));
 $min_booking_time = '10:00';
 $opentime = '10:00';
 $closetime = '22:00';
@@ -199,7 +199,7 @@ foreach ($all_services as $s) {
     }
 }
 
-// ดึง coupon_id ทั้งหมดของบริการที่ลูกค้าเลือกรอบนี้ (รวมทั้ง 60, 90, 120 นาที)
+// ดึง coupon_id ทั้งหมดของบริการที่ลูกค้าเลือกรอบนี้
 $booked_coupon_ids = [];
 foreach ($session_items as $item) {
     if (!empty($item['service_ids']) && is_array($item['service_ids'])) {
@@ -215,7 +215,7 @@ $booked_coupon_ids = array_unique($booked_coupon_ids);
 
 $my_coupons = [];
 if (!empty($booked_coupon_ids) && $user_id > 0) {
-    // 🟢 ดึงคูปองที่ผูกกับ coupon_id ของกลุ่มบริการนี้ (ครอบคลุมทั้ง 60, 90, 120 นาที)
+    // ดึงคูปองที่ผูกกับ coupon_id ของกลุ่มบริการนี้
     $in_clause = implode(',', array_fill(0, count($booked_coupon_ids), '?'));
     
     $sql_coupons = "
@@ -252,7 +252,6 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
     </style>
 </head>
 
-<!-- 🟢 รวม x-data หลักไว้ที่ <body> เพื่อป้องกัน Scope ซ้อนกัน -->
 <body class="bg-[#FAF6F0] text-gray-800 min-h-screen flex flex-col" 
       x-data="{ 
         openModal: false, 
@@ -384,7 +383,7 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
                     )";
                 }
 
-                // 🟢 Query ดึงพนักงาน โดยเช็คช่วงเวลาซ้อนทับ (Time Overlap) ร่วมกับวันหยุด
+                // Query ดึงพนักงาน โดยเช็คช่วงเวลาซ้อนทับกับวันหยุด
                 $sql = "SELECT s.staff_id, s.name, s.nickname, s.gender
                         FROM staffs s 
                         WHERE (s.day_off IS NULL OR LOWER(DAYNAME(:booking_date)) != LOWER(s.day_off))
@@ -402,7 +401,10 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
                             AND b.status != 'cancelled'
                             AND b.staff_id IS NOT NULL
                             AND (
-                                -- เช็คว่าเวลาจองใหม่ (:new_booking_time) อยู่ในช่วงเวลาทำงานของคิวเดิมหรือไม่
+                                b.rq_staff = 1
+                                OR TIMESTAMP(b.booking_date, b.booking_time) <= NOW()
+                            )
+                            AND (
                                 :new_booking_time < ADDTIME(b.booking_time, SEC_TO_TIME(COALESCE(service_dur.total_dur, 60) * 60))
                                 AND ADDTIME(:new_booking_time2, SEC_TO_TIME(60 * 60)) > b.booking_time
                             )
@@ -609,7 +611,7 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
                                                 $matched_booked_service_id = $cp['service_id']; 
                                                 foreach ($all_services as $srv) {
                                                     if (in_array((int)$srv['id'], $booked_service_ids) && (int)$srv['coupon_id'] === (int)$cp['coupon_id']) {
-                                                        $matched_booked_service_id = $srv['id']; // ได้ ID ของ นวดไทย 120 นาที (เช่น ID = 3)
+                                                        $matched_booked_service_id = $srv['id'];
                                                         break;
                                                     }
                                                 }
@@ -628,12 +630,11 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
                         <?php endif; ?>
                     </div>
 
-                    <!-- 🟢 ฟอร์มซ่อนสำหรับยิงข้อมูลไปบันทึก -->
+                    <!-- ฟอร์มสำหรับยิงข้อมูลไปบันทึก -->
                     <form id="saveBookingForm" action="savebooking.php" method="POST">
                         <input type="hidden" name="cus_phone" :value="userPhone">
                     </form>
 
-                    <!-- 🟢 ปุ่มย้อนกลับและปุ่มยืนยัน -->
                     <div class="flex space-x-3">
                         <form action="booking.php" method="POST" class="w-1/2">
                             <input type="hidden" name="step" value="2">
@@ -848,7 +849,7 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            // 🟢 1. ดึงข้อมูล duration ของบริการส่งเข้ามาจาก PHP
+            // 1. ดึงข้อมูล duration ของบริการส่งเข้ามาจาก PHP
             const serviceDurations = <?= json_encode(
                 $booked_service_durations,
                 JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
@@ -893,7 +894,7 @@ if (!empty($booked_coupon_ids) && $user_id > 0) {
             });
             updateCouponAvailability();
 
-            // Flatpickr และการเช็กพนักงานซ้ำ (โค้ดเดิม)
+            // Flatpickr และการเช็กพนักงานซ้ำ
             flatpickr("#booking_date", {
                 locale: "th",
                 dateFormat: "Y-m-d",

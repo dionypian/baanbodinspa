@@ -17,7 +17,6 @@ date_default_timezone_set('Asia/Bangkok');
 // กำหนดหมายเลข PromptPay
 $promptpay = "0966343365";
 
-// ดึงข้อความแจ้งเตือนจาก Session (ถ้ามี)
 $message = $_SESSION['flash_message'] ?? '';
 $message_type = $_SESSION['flash_type'] ?? '';
 unset($_SESSION['flash_message'], $_SESSION['flash_type']);
@@ -459,7 +458,6 @@ function getCouponBadge($used) {
         </div>
     </div>
 
-    <!-- Script ควบคุม Modal -->
     <script>
         const promptPayNo = "<?= $promptpay ?>";
 

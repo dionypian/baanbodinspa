@@ -8,12 +8,12 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
 
 require_once 'db-connect.php';
 
-$cus_name       = $_SESSION['admin_booking']['cus_name'] ?? '';
-$cus_phone      = $_SESSION['admin_booking']['cus_phone'] ?? '';
-$booking_date   = $_SESSION['admin_booking']['booking_date'] ?? '';
-$booking_time   = $_SESSION['admin_booking']['booking_time'] ?? '';
+$cus_name = $_SESSION['admin_booking']['cus_name'] ?? '';
+$cus_phone = $_SESSION['admin_booking']['cus_phone'] ?? '';
+$booking_date = $_SESSION['admin_booking']['booking_date'] ?? '';
+$booking_time = $_SESSION['admin_booking']['booking_time'] ?? '';
 $customer_count = $_SESSION['admin_booking']['customer_count'] ?? 1;
-$items          = $_SESSION['admin_booking']['items'] ?? [];
+$items = $_SESSION['admin_booking']['items'] ?? [];
 
 if (empty($cus_name) || empty($cus_phone) || empty($items)) {
     die("ข้อมูลการจองไม่สมบูรณ์ กรุณาลองทำรายการใหม่อีกครั้ง");
@@ -58,6 +58,7 @@ try {
             customer_count, 
             booking_date, 
             booking_time, 
+            rq_staff,
             status, 
             created_at
         ) VALUES (
@@ -68,31 +69,33 @@ try {
             :customer_count, 
             :booking_date, 
             :booking_time, 
+            :rq_staff,
             :status, 
             NOW()
         )
     ");
 
     foreach ($items as $item) {
-        $staff_id    = !empty($item['staff_id']) ? (int)$item['staff_id'] : null;
+        $staff_id = !empty($item['staff_id']) ? (int) $item['staff_id'] : null;
         $service_ids = $item['service_ids'] ?? [];
 
         foreach ($service_ids as $service_id) {
-            $s_id = (int)$service_id;
-            
+            $s_id = (int) $service_id;
+
             // ตรวจสอบว่า service_id นี้มีตัวตนอยู่ในตาราง allservices จริงๆ ก่อนบันทึก
             if ($s_id > 0) {
                 $stmt_check_srv->execute([':s_id' => $s_id]);
                 if ($stmt_check_srv->fetchColumn() > 0) {
                     $stmt->execute([
                         ':booking_group_id' => $booking_group_id,
-                        ':cus_id'           => $cus_id,
-                        ':staff_id'         => $staff_id,
-                        ':service_id'       => $s_id,
-                        ':customer_count'   => $customer_count,
-                        ':booking_date'     => $booking_date,
-                        ':booking_time'     => $booking_time,
-                        ':status'           => $initial_status
+                        ':cus_id' => $cus_id,
+                        ':staff_id' => $staff_id,
+                        ':service_id' => $s_id,
+                        ':customer_count' => $customer_count,
+                        ':booking_date' => $booking_date,
+                        ':booking_time' => $booking_time,
+                        ':rq_staff' => $rq_staff,
+                        ':status' => $initial_status
                     ]);
                 }
             }

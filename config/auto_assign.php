@@ -3,7 +3,7 @@ require_once 'db-connect.php';
 date_default_timezone_set('Asia/Bangkok');
 
 // ฟังก์ชันช่วยเช็กว่า หมอนวดว่างในเวลาดังกล่าวหรือไม่
-function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration_minutes, $current_booking_id) {
+function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration_minutes, $current_booking_id , $ignore_auto_assigned = false) {
     $start_dt = date('Y-m-d H:i:s', strtotime("$booking_date $booking_time"));
     $end_dt   = date('Y-m-d H:i:s', strtotime("$start_dt + {$duration_minutes} minutes"));
 
@@ -19,6 +19,11 @@ function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $durati
                   AND ADDDATE(TIMESTAMP(b.booking_date, b.booking_time), INTERVAL srv.duration MINUTE) > :start_dt
               )";
 
+    //เป็นการเช็กเพื่อ "ให้ลูกค้าเจาะจงล็อกหมอ" จะนับว่าไม่ว่างเฉพาะคิวที่ล็อกหมอไว้ หรือคิวที่เริ่มไปแล้วเท่านั้น
+    if ($ignore_auto_assigned) {
+        $sql .= " AND (b.rq_staff = 1 OR TIMESTAMP(b.booking_date, b.booking_time) <= NOW())";
+    }
+
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
         ':staff_id'       => $staff_id,
@@ -28,7 +33,7 @@ function isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $durati
         ':current_b_id'   => $current_booking_id
     ]);
 
-    return $stmt->fetchColumn() == 0; // ถ้ารับคิวไม่ได้ ( overlap ) จะคืนค่า false
+    return $stmt->fetchColumn() == 0;
 }
 
 // ระบบแจกงานหมอนวดอัตโนมัติ
@@ -268,7 +273,10 @@ function planSameDayStaffAssignments($pdo, $booking_date, $booking_time, array $
                     break;
                 }
             }
-            if (!$has_all_skills || !isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration, 0)) {
+
+            $ignore_auto = ($requested_staff_id !== null);
+
+            if (!$has_all_skills || !isStaffAvailable($pdo, $staff_id, $booking_date, $booking_time, $duration, 0 , $ignore_auto)) {
                 continue;
             }
 
@@ -307,4 +315,32 @@ function planSameDayStaffAssignments($pdo, $booking_date, $booking_time, array $
 
 class BookingAvailabilityException extends RuntimeException
 {
+}
+
+function rebalanceBookingsForDate($pdo, $target_date = null) {
+    if (!$target_date) {
+        $target_date = date('Y-m-d');
+    }
+
+    // 1. รีเซ็ตหมอนวดเฉพาะคิวที่ "ลูกค้าไม่ได้ระบุหมอ"
+    $sql_reset = "UPDATE bookings 
+                  SET staff_id = NULL 
+                  WHERE booking_date = :target_date 
+                    AND status IN ('pending', 'confirmed')
+                    AND rq_staff = 0";
+    
+    // หากเป็นวันปัจจุบัน ให้รีเซ็ตเฉพาะคิวที่ยังไม่ถึงเวลาเริ่มนวด
+    if ($target_date === date('Y-m-d')) {
+        $sql_reset .= " AND booking_time >= :current_time";
+        $stmt_reset = $pdo->prepare($sql_reset);
+        $stmt_reset->execute([
+            ':target_date'  => $target_date,
+            ':current_time' => date('H:i:s')
+        ]);
+    } else {
+        $stmt_reset = $pdo->prepare($sql_reset);
+        $stmt_reset->execute([':target_date' => $target_date]);
+    }
+
+    return autoAssignStaffToBookings($pdo, $target_date);
 }

@@ -14,12 +14,12 @@ class CouponSelectionException extends RuntimeException
 {
 }
 
-$cus_id         = $_SESSION['cus_id'] ?? $_SESSION['user_id'] ?? null;
-$booking_date   = $_SESSION['booking']['booking_date'] ?? '';
-$booking_time   = $_SESSION['booking']['booking_time'] ?? '';
+$cus_id = $_SESSION['cus_id'] ?? $_SESSION['user_id'] ?? null;
+$booking_date = $_SESSION['booking']['booking_date'] ?? '';
+$booking_time = $_SESSION['booking']['booking_time'] ?? '';
 $customer_count = $_SESSION['booking']['customer_count'] ?? 1;
-$items          = $_SESSION['booking']['items'] ?? [];
-$user_id   = $_SESSION['user_id'] ?? 0;
+$items = $_SESSION['booking']['items'] ?? [];
+$user_id = $_SESSION['user_id'] ?? 0;
 $cus_phone = trim($_POST['cus_phone'] ?? '');
 
 if (!$cus_id || empty($items) || empty($booking_date) || empty($booking_time)) {
@@ -37,7 +37,7 @@ try {
         if (empty($existing_phone)) {
             $stmt_update_phone = $pdo->prepare("UPDATE customers SET phone = :phone WHERE cus_id = :cus_id");
             $stmt_update_phone->execute([
-                ':phone'  => $cus_phone,
+                ':phone' => $cus_phone,
                 ':cus_id' => $cus_id
             ]);
         }
@@ -60,7 +60,7 @@ try {
         }
     }
 
-    $initial_status   = $all_staff_selected ? 'confirmed' : 'pending';
+    $initial_status = $all_staff_selected ? 'confirmed' : 'pending';
     $booking_group_id = 'GRP-' . date('YmdHis') . '-' . rand(100, 999);
 
     // Prepare SQL สำหรับ bookings
@@ -72,7 +72,8 @@ try {
             service_id,
             customer_count, 
             booking_date, 
-            booking_time, 
+            booking_time,
+            rq_staff, 
             status, 
             created_at
         ) VALUES (
@@ -82,7 +83,8 @@ try {
             :service_id,
             :customer_count, 
             :booking_date, 
-            :booking_time, 
+            :booking_time,
+            :rq_staff, 
             :status, 
             NOW()
         )
@@ -104,14 +106,17 @@ try {
 
     // 2. วนลูปบันทึกตามรายบุคคล และคำนวณเวลาแบบบวกสะสมต่อกัน
     foreach ($items as $person_idx => $item) {
-        $staff_id    = $is_same_day
+        // เช็คว่ามีการเลือกหมอมาไหม
+        $rq_staff = !empty($item['staff_id']) ? 1 : 0;
+        $staff_id = $is_same_day
             ? ($planned_staff_ids[$person_idx] ?? null)
             : (!empty($item['staff_id']) ? $item['staff_id'] : null);
         $service_ids = array_filter($item['service_ids'] ?? []);
 
-        if (empty($service_ids)) continue;
+        if (empty($service_ids))
+            continue;
 
-        // กำหนดเวลาเริ่มต้นสำหรับบริการแรก (เช่น 11:00:00)
+        // กำหนดเวลาเริ่มต้นสำหรับบริการ
         $current_service_time = $booking_time;
 
         // วนลูปตามจำนวนบริการที่เลือกของลูกค้ารายนี้
@@ -126,31 +131,31 @@ try {
             // 2.1 INSERT ลงตาราง bookings ด้วยเวลาของรอบนั้นๆ ($current_service_time)
             $stmt_booking->execute([
                 ':booking_group_id' => $booking_group_id,
-                ':cus_id'           => $cus_id,
-                ':staff_id'         => $staff_id,
-                ':service_id'       => (int)$service_id,
-                ':customer_count'   => $customer_count,
-                ':booking_date'     => $booking_date,
-                ':booking_time'     => $current_service_time, // เวลาเริ่มต้นของบริการนี้
-                ':status'           => $initial_status
+                ':cus_id' => $cus_id,
+                ':staff_id' => $staff_id,
+                ':service_id' => (int) $service_id,
+                ':customer_count' => $customer_count,
+                ':booking_date' => $booking_date,
+                ':booking_time' => $current_service_time, // เวลาเริ่มต้นของบริการนี้
+                ':rq_staff' => $rq_staff,
+                ':status' => $initial_status
             ]);
 
             $booking_id = $pdo->lastInsertId();
 
             // 2.2 INSERT ลงตาราง booking_items
             $stmt_item->execute([
-                ':booking_id'  => $booking_id,
-                ':service_id' => (int)$service_id
+                ':booking_id' => $booking_id,
+                ':service_id' => (int) $service_id
             ]);
 
             // 🟢 2.3 คำนวณจำนวนโควตาคูปองที่ยอมให้ใช้ได้ตามระยะเวลา (Duration)
-            // 60 นาที = 1 สิทธิ์ / 90 นาที = 1 สิทธิ์ / 120 นาที = 2 สิทธิ์
-            $allowed_coupon_slots = max(1, (int)floor($service_duration / 60));
+            $allowed_coupon_slots = max(1, (int) floor($service_duration / 60));
 
             for ($slot = 0; $slot < $allowed_coupon_slots; $slot++) {
                 $all_booked_service_pool[] = [
-                    'service_id' => (int)$service_id,
-                    'coupon_id'  => (int)$service_coupon_id, // 🟢 เพิ่ม coupon_id เข้าไปใน Pool
+                    'service_id' => (int) $service_id,
+                    'coupon_id' => (int) $service_coupon_id, // 🟢 เพิ่ม coupon_id เข้าไปใน Pool
                     'booking_id' => $booking_id,
                     'is_covered' => false
                 ];
@@ -158,7 +163,7 @@ try {
 
             // คำนวณเวลาเริ่มต้นสำหรับบริการถัดไป (นำเวลาปัจจุบัน + duration นาที)
             $current_timestamp = strtotime("$booking_date $current_service_time");
-            $next_timestamp    = $current_timestamp + ($service_duration * 60);
+            $next_timestamp = $current_timestamp + ($service_duration * 60);
             $current_service_time = date('H:i:s', $next_timestamp);
         }
     }
@@ -175,32 +180,32 @@ try {
         WHERE id = :id AND cus_id = :cus_id 
         FOR UPDATE
         ");
-        $stmt_cp->execute([':id' => $use_coupon_id, ':cus_id' => $cus_id]);
-        $cp_data = $stmt_cp->fetch(PDO::FETCH_ASSOC);
+            $stmt_cp->execute([':id' => $use_coupon_id, ':cus_id' => $cus_id]);
+            $cp_data = $stmt_cp->fetch(PDO::FETCH_ASSOC);
 
-        if (!$cp_data) {
-            throw new Exception("ไม่พบข้อมูลคูปองบางรายการ หรือไม่ใช่คูปองของคุณ");
-        }
-        if ((int)$cp_data['used'] === 1) {
-            throw new Exception("คูปองรหัส [" . $cp_data['coupon_code'] . "] ถูกใช้งานไปแล้ว");
-        }
-
-        $cp_coupon_id = (int)$cp_data['coupon_id']; // 🟢 ใช้ coupon_id แทน service_id
-        $matched_key = null;
-
-        // 🟢 3.2 ค้นหาบริการใน Pool ที่ coupon_id ตรงกัน
-        foreach ($all_booked_service_pool as $key => $pool_item) {
-            if (!$pool_item['is_covered'] && $pool_item['coupon_id'] === $cp_coupon_id) {
-                $matched_key = $key;
-                break; 
+            if (!$cp_data) {
+                throw new Exception("ไม่พบข้อมูลคูปองบางรายการ หรือไม่ใช่คูปองของคุณ");
             }
-        }
+            if ((int) $cp_data['used'] === 1) {
+                throw new Exception("คูปองรหัส [" . $cp_data['coupon_code'] . "] ถูกใช้งานไปแล้ว");
+            }
 
-        if ($matched_key === null) {
-            throw new CouponSelectionException(
-                "คูปองรหัส [" . $cp_data['coupon_code'] . "] เลือกเกินจำนวนสิทธิ์บริการประเภทนี้ที่คุณจอง"
-            );
-        }
+            $cp_coupon_id = (int) $cp_data['coupon_id'];
+            $matched_key = null;
+
+            // 🟢 3.2 ค้นหาบริการใน Pool ที่ coupon_id ตรงกัน
+            foreach ($all_booked_service_pool as $key => $pool_item) {
+                if (!$pool_item['is_covered'] && $pool_item['coupon_id'] === $cp_coupon_id) {
+                    $matched_key = $key;
+                    break;
+                }
+            }
+
+            if ($matched_key === null) {
+                throw new CouponSelectionException(
+                    "คูปองรหัส [" . $cp_data['coupon_code'] . "] เลือกเกินจำนวนสิทธิ์บริการประเภทนี้ที่คุณจอง"
+                );
+            }
 
             // ทำเครื่องหมายว่าสิทธิ์รายการบริการนี้ถูกคูปองใบนี้นำไปใช้แล้ว
             $all_booked_service_pool[$matched_key]['is_covered'] = true;
@@ -211,11 +216,11 @@ try {
             $stmt_srv_price = $pdo->prepare("SELECT price, coupon_id FROM allservices WHERE id = :sid");
             $stmt_srv_price->execute([':sid' => $matched_service_id]);
             $matched_service = $stmt_srv_price->fetch(PDO::FETCH_ASSOC);
-            $full_price = (float)($matched_service['price'] ?? 0);
+            $full_price = (float) ($matched_service['price'] ?? 0);
 
             $is_full_coverage_face_massage_coupon =
-                (int)$matched_service_id === 35
-                && (int)($matched_service['coupon_id'] ?? 0) === 3;
+                (int) $matched_service_id === 35
+                && (int) ($matched_service['coupon_id'] ?? 0) === 3;
             $coupon_discount_value = $is_full_coverage_face_massage_coupon
                 ? $full_price
                 : 300.00;
@@ -225,12 +230,11 @@ try {
                 VALUES (:b_id, :amount, 'coupon', :c_code, NOW())
             ");
             $stmt_pay->execute([
-                ':b_id'   => $matched_booking_id,
+                ':b_id' => $matched_booking_id,
                 ':amount' => $coupon_discount_value,
                 ':c_code' => $cp_data['coupon_code']
             ]);
 
-            // 🟢 กรณี 90 นาที (ราคา 450 - คูปอง 300 = เหลือส่วนต่าง 150 บาท)
             // บันทึกยอดค้างชำระส่วนต่างไว้ใน payments เพื่อให้แอดมินกดรับชำระหน้าร้านได้
             $remaining_balance = $full_price - $coupon_discount_value;
             if ($remaining_balance > 0) {
@@ -239,7 +243,7 @@ try {
                     VALUES (:b_id, :amount, 'pending', NOW())
                 ");
                 $stmt_rem->execute([
-                    ':b_id'   => $matched_booking_id,
+                    ':b_id' => $matched_booking_id,
                     ':amount' => $remaining_balance
                 ]);
             }
@@ -251,18 +255,18 @@ try {
                 WHERE id = :id AND cus_id = :cus_id
             ");
             $stmt_use->execute([
-                ':id'     => $use_coupon_id,
-                ':cus_id' => $cus_id 
+                ':id' => $use_coupon_id,
+                ':cus_id' => $cus_id
             ]);
         }
     }
 
     if ($is_same_day) {
-        autoAssignStaffToBookings($pdo, $booking_date);
+        rebalanceBookingsForDate($pdo, $booking_date);
     }
 
     $pdo->commit();
-    
+
     unset($_SESSION['booking']);
 
     header("Location: bookdetail.php");

@@ -80,6 +80,9 @@ require_once 'auto_assign.php';
                             $total_duration,
                             $b_id
                         );
+
+                        $booking_datetime = strtotime($b['booking_date'] . ' ' . $b['booking_time']);
+                        $is_past_booking  = ($booking_datetime <= time());
                         ?>
                         <tr class="hover:bg-amber-50/40 transition-colors">
                             <td class="p-3.5 font-bold text-[#382214]">#<?= $b_id ?></td>
@@ -120,7 +123,8 @@ require_once 'auto_assign.php';
 
                             <!-- คอลัมน์หมอนวด -->
                             <td class="p-3.5 text-lg font-bold">
-                                <?php if (!empty($b['staff_nickname'])): ?>
+                                <?php if ($b['status'] === 'cancelled'): ?>
+                                <?php elseif (!empty($b['staff_nickname'])): ?>
                                     <span>
                                         หมอ<?= htmlspecialchars($b['staff_nickname']) ?>
                                     </span>
@@ -219,7 +223,7 @@ require_once 'auto_assign.php';
                                     </button>
                                 <?php endif; ?>
 
-                                <?php if ($b['status'] !== 'cancelled' && $b['status'] !== 'completed'): ?>
+                                <?php if ($b['status'] !== 'cancelled' && $b['status'] !== 'completed' && !$is_past_booking): ?>
                                     <button
                                         type="button"
                                         onclick='openCancelModal(<?= htmlspecialchars(json_encode($b), ENT_QUOTES, "UTF-8") ?>)'

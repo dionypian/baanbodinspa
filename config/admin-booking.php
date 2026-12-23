@@ -204,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt_staff->execute([':booking_date' => $booking_date]);
                 $staffs = $stmt_staff->fetchAll(PDO::FETCH_ASSOC);
 
-                // ดึงคิวจองทั้งหมดในวันที่เลือก เพื่อคำนวณช่วงเวลาที่หมอนวดติดคิว (เวลาเริ่ม - เวลาจบ)
+                // ดึงคิวจองที่ "ล็อกหมอไว้" หรือ "เริ่มนวดไปแล้ว" เท่านั้นมาคิดเป็นเวลาไม่ว่าง
                 $sql_busy = "SELECT b.staff_id, b.booking_time, SUM(srv.duration) as total_duration
                             FROM bookings b
                             LEFT JOIN booking_items bi ON b.id = bi.booking_id
@@ -212,6 +212,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             WHERE b.booking_date = :b_date 
                             AND b.status != 'cancelled'
                             AND b.staff_id IS NOT NULL
+                            AND (
+                                b.rq_staff = 1
+                                OR TIMESTAMP(b.booking_date, b.booking_time) <= NOW()
+                            )
                             GROUP BY b.id";
 
                 $stmt_busy = $pdo->prepare($sql_busy);
@@ -685,6 +689,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     // 2. บันทึกคิวจองลงตาราง bookings และ booking_items
                     foreach ($items as $index => $item) {
+                        $rq_staff = !empty($item['staff_id']) ? 1 : 0;
                         $staff_id    = $is_same_day
                             ? ($planned_staff_ids[$index] ?? null)
                             : (!empty($item['staff_id']) ? (int)$item['staff_id'] : null);
@@ -696,15 +701,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         // INSERT ลงตาราง bookings พร้อมระบุ service_id
                         $stmt_b = $pdo->prepare("
-                            INSERT INTO bookings (cus_id, staff_id, service_id, booking_date, booking_time, status, created_at)
-                            VALUES (:cus_id, :staff_id, :service_id, :b_date, :b_time, :status, NOW())
+                            INSERT INTO bookings (cus_id, staff_id, service_id, booking_date, booking_time, rq_staff, status, created_at)
+                            VALUES (:cus_id, :staff_id, :service_id, :b_date, :b_time, :rq_staff, :status, NOW())
                         ");
+                        
                         $stmt_b->execute([
                             ':cus_id'     => $cus_id,
                             ':staff_id'   => $staff_id,
-                            ':service_id' => $main_service_id, // 🟢 ใส่เพื่อปลดล็อก Foreign Key
+                            ':service_id' => $main_service_id,
                             ':b_date'     => $booking_date,
                             ':b_time'     => $booking_time,
+                            ':rq_staff'   => $rq_staff,
                             ':status'     => $status
                         ]);
 
@@ -726,6 +733,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 }
                             }
                         }
+                    }
+                    
+                    if ($is_same_day) {
+                        rebalanceBookingsForDate($pdo, $booking_date);
                     }
 
                     $pdo->commit();
