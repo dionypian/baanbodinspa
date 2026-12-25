@@ -28,13 +28,13 @@ $booking_groups = $stmt_g->fetchAll(PDO::FETCH_ASSOC);
 function getStatusBadge($status) {
     switch ($status) {
         case 'pending':
-            return '<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-amber-300">⏳ รอยืนยัน / รอจัดสรร</span>';
+            return '<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-amber-300">รอจัดสรร</span>';
         case 'confirmed':
-            return '<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-300">✅ ยืนยันแล้ว</span>';
+            return '<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-emerald-300">ยืนยันแล้ว</span>';
         case 'completed':
-            return '<span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-blue-300">🎉 นวดเสร็จสิ้น</span>';
+            return '<span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-blue-300">นวดเสร็จสิ้น</span>';
         case 'cancelled':
-            return '<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-rose-300">❌ ยกเลิกแล้ว</span>';
+            return '<span class="bg-rose-100 text-rose-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-rose-300">ยกเลิกแล้ว</span>';
         default:
             return '<span class="bg-gray-100 text-gray-800 text-xs font-semibold px-2.5 py-1 rounded-full">' . htmlspecialchars($status) . '</span>';
     }
@@ -138,7 +138,7 @@ function getStatusBadge($status) {
                         }
                     }
 
-                    // 🟢 กำหนดสถานะรวมของกลุ่ม (Group Status) 
+                    // กำหนดสถานะรวมของกลุ่ม (Group Status) 
                     if ($all_cancelled) {
                         $display_status = 'cancelled'; // ถ้าทุกคนในกลุ่มยกเลิกหมด
                     } elseif ($all_completed && $active_total_count > 0) {
@@ -166,7 +166,7 @@ function getStatusBadge($status) {
                             </div>
                             
                             <div class="flex items-center gap-2">
-                                <!-- 🟢 แสดงป้ายสัดส่วน (เทียบกับจำนวนคนที่ไม่ถูกยกเลิก) -->
+                                <!-- แสดงป้ายสัดส่วน (เทียบกับจำนวนคนที่ไม่ถูกยกเลิก) -->
                                 <?php if ($display_status !== 'completed' && $display_status !== 'cancelled' && $completed_count > 0): ?>
                                     <span class="text-xs font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-300">
                                         ชำระแล้ว <?= $completed_count ?>/<?= $active_total_count ?> คน
@@ -190,7 +190,6 @@ function getStatusBadge($status) {
                                     <div class="font-bold text-[#382214] flex flex-wrap items-center gap-2">
                                         <span><?= htmlspecialchars($item['service_name'] ?? 'ไม่ระบุบริการ') ?></span>
                                         
-                                        <!-- 🟢 เพิ่มตรงนี้: แสดงป้ายสถานะแยกตามแต่ละรายการย่อย -->
                                         <?= getStatusBadge($item['status']) ?>
                                     </div>
                                     

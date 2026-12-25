@@ -21,7 +21,7 @@ $message = $_SESSION['flash_message'] ?? '';
 $message_type = $_SESSION['flash_type'] ?? '';
 unset($_SESSION['flash_message'], $_SESSION['flash_type']);
 
-// 🟢 ฟังก์ชันรันรหัสคูปองตาม Prefix (TM สำหรับนวดไทย / FM สำหรับนวดหน้าเด้ง)
+// ฟังก์ชันรันรหัสคูปองตาม Prefix (TM สำหรับนวดไทย / FM สำหรับนวดหน้าเด้ง)
 function generateNextCouponCode($pdo, $prefix = 'TM') {
     // ดึงรหัสคูปองล่าสุดที่ขึ้นต้นด้วย Prefix นั้นๆ
     $sql = "SELECT coupon_code 
@@ -44,9 +44,7 @@ function generateNextCouponCode($pdo, $prefix = 'TM') {
     return $prefix . str_pad($next_num, 5, '0', STR_PAD_LEFT);
 }
 
-// ----------------------------------------------------
 // ประมวลผลการสั่งซื้อเล่มคูปองจาก Modal Pop-up
-// ----------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'buy_coupon_book') {
     $coupon_id = intval($_POST['coupon_id'] ?? 0);
     $payment_method = $_POST['payment_method'] ?? 'transfer';
@@ -86,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $total_price = $target_coupon['price'];
             $total_leaves = intval($target_coupon['total_leaves']);
 
-            // 🟢 ดึง service_id และชื่อบริการที่ผูกกับ coupon_id นี้
+            // ดึง service_id และชื่อบริการที่ผูกกับ coupon_id นี้
             $sql_s = "SELECT id, name FROM allservices WHERE coupon_id = :coupon_id ORDER BY duration ASC, id ASC LIMIT 1";
             $stmt_s = $pdo->prepare($sql_s);
             $stmt_s->execute([':coupon_id' => $coupon_id]);
@@ -94,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $service_id = $service_data['id'] ?? null;
             $service_name = $service_data['name'] ?? '';
 
-            // 🟢 กำหนด Prefix ตามชื่อแพ็กเกจ/บริการ (ถ้าเป็นหน้าเด้งใช้ FM / ที่เหลือใช้ TM)
+            // กำหนด Prefix ตามชื่อแพ็กเกจ/บริการ (ถ้าเป็นหน้าเด้งใช้ FM / ที่เหลือใช้ TM)
             $coupon_title = $target_coupon['coupon_name'] . ' ' . $service_name;
             $prefix = (mb_strpos($coupon_title, 'หน้า') !== false) ? 'FM' : 'TM';
 
@@ -117,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $stmt_cc = $pdo->prepare($sql_cus_coupon);
 
             for ($i = 0; $i < $total_leaves; $i++) {
-                // 🟢 รันโค้ดรหัสคูปองถัดไปของ Prefix นั้นๆ
+                // รันโค้ดรหัสคูปองถัดไปของ Prefix นั้นๆ
                 $coupon_code = generateNextCouponCode($pdo, $prefix);$stmt_cc->execute([
                     ':coupon_book_id' => $coupon_book_id,
                     ':cus_id' => $cus_id,
@@ -144,9 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     exit;
 }
 
-// ----------------------------------------------------
 // 1. ดึงคูปองของลูกค้าจากตาราง cus_coupon
-// ----------------------------------------------------
 $sql_user_coupons = "
     SELECT 
         cc.id AS cus_coupon_id,
@@ -189,9 +185,7 @@ foreach ($coupons as$coupon) {
     }
 }
 
-// ----------------------------------------------------
 // 2. ดึงรายการเล่มคูปองที่มีขายจากตาราง coupon (พร้อม JOIN ชื่อบริการ)
-// ----------------------------------------------------
 $sql_available_coupons = "
     SELECT c.*, s.name AS service_name, s.duration AS service_duration
     FROM coupon c 
@@ -229,19 +223,19 @@ function getCouponBadge($used) {
     <main class="flex-grow container mx-auto px-4 py-8 max-w-4xl">
         
         <!-- Header Section -->
-        <div class="flex flex-col sm:flex-row justify-between items-center mb-6 bg-white p-6 rounded-3xl shadow-sm border border-[#E8E2D5]">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
                 <h1 class="text-2xl font-bold text-[#382214]">คูปองส่วนลดของฉัน</h1>
-                <p class="text-base text-gray-500 mt-1">คูปองของ <?php echo htmlspecialchars($_SESSION['user_name'] ?? 'ลูกค้า'); ?> ทั้งหมด</p>
+                <p class="text-base text-gray-500 mt-1">
+                    คูปองของ <?php echo htmlspecialchars($_SESSION['user_name'] ?? 'ลูกค้า'); ?> ทั้งหมด
+                </p>
             </div>
-            <div class="mt-4 sm:mt-0 flex gap-2">
-                <button type="button" onclick="openBuyModal()" class="bg-[#382214] text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-[#5A3A29] transition-colors shadow-md flex items-center gap-1.5">
-                    🛒 ซื้อคูปองเพิ่ม
-                </button>
-                <a href="booking.php" class="bg-[#FAF6F0] text-[#382214] border border-[#E8E2D5] px-4 py-2.5 rounded-xl text-sm font-medium hover:bg-[#E8E2D5] transition-colors">
-                    + ใช้คูปองจองคิว
-                </a>
-            </div>
+
+            <button type="button" 
+                    onclick="openBuyModal()" 
+                    class="inline-flex items-center justify-center gap-2 bg-[#382214] text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-[#5A3A29] transition-colors shadow-md shrink-0 cursor-pointer">
+                <span>🛒 เลือกซื้อคูปอง</span>
+            </button>
         </div>
 
         <!-- แจ้งเตือนสถานะการทำรายการ -->
@@ -266,65 +260,85 @@ function getCouponBadge($used) {
             </div>
         <?php else: ?>
 
-            <!-- รายการคูปองแยกตามเล่ม -->
-            <div class="space-y-6">
-                <?php foreach ($coupon_books as$book):
+            <!-- รายการคูปองแยกตามเล่ม (แบบพับ/กางได้) -->
+            <div class="space-y-4">
+                <?php foreach ($coupon_books as $book_key => $book):
                     $total_coupons = count($book['coupons']);
+                    $remaining_coupons = $total_coupons - $book['used_count'];
+                    $safe_key = htmlspecialchars($book_key, ENT_QUOTES);
                 ?>
-                    <section class="bg-white rounded-3xl shadow-sm border border-[#E8E2D5] p-5 sm:p-6">
-                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-                            <div>
-                                <h2 class="text-lg font-bold text-[#382214]">
-                                    <?= htmlspecialchars($book['coupon_name']) ?>
+                    <section class="bg-white rounded-3xl shadow-sm border border-[#E8E2D5] overflow-hidden">
+                        
+                        <!-- ส่วนหัวเล่ม (แสดงตลอดเวลา กดเพื่อกาง/พับได้) -->
+                        <div onclick="toggleBook('<?= $safe_key ?>')" 
+                             class="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 cursor-pointer hover:bg-[#FAF6F0]/60 transition-colors select-none">
+                            
+                            <div class="space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-xl">คูปอง</span>
+                                    <h2 class="text-lg font-bold text-[#382214]">
+                                        <?= htmlspecialchars($book['coupon_name']) ?>
+                                    </h2>
                                     <?php if (!empty($book['coupon_book_id'])): ?>
-                                        <span class="text-sm font-medium text-gray-500">- เล่มที่ <?= htmlspecialchars((string)$book['coupon_book_id']) ?></span>
-                                    <?php else: ?>
-                                        <span class="text-sm font-medium text-gray-500">- ไม่ระบุเล่ม</span>
+                                        <span class="text-xs font-semibold text-[#5A3A29] bg-[#FAF6F0] px-2.5 py-0.5 rounded-full border border-[#E8E2D5]">
+                                            เล่มที่ <?= htmlspecialchars((string)$book['coupon_book_id']) ?>
+                                        </span>
                                     <?php endif; ?>
-                                </h2>
+                                </div>
+                                <p class="text-xs text-gray-500">
+                                    ใช้แล้ว <?= number_format($book['used_count']) ?> ใบ
+                                </p>
                             </div>
-                            <div class="inline-flex items-center gap-1.5 self-start sm:self-auto bg-[#FAF6F0] border border-[#E8E2D5] rounded-xl px-3 py-2 text-sm">
-                                <span class="font-bold text-[#382214]">ใช้แล้ว <?= number_format($book['used_count']) ?>/<?= number_format($total_coupons) ?> ใบ</span>
-                                <span class="text-gray-500">(ทั้งหมด)</span>
+
+                            <div class="flex items-center justify-between sm:justify-end gap-3">
+                                <?php if ($remaining_coupons > 0): ?>
+                                    <span class="bg-emerald-100 text-emerald-800 text-xs font-bold px-3 py-1 rounded-full border border-emerald-200">
+                                        คงเหลือ <?= number_format($remaining_coupons) ?> ใบ
+                                    </span>
+                                <?php else: ?>
+                                    <span class="bg-gray-100 text-gray-500 text-xs font-bold px-3 py-1 rounded-full border border-gray-200">
+                                        ใช้ครบแล้ว
+                                    </span>
+                                <?php endif; ?>
+
+                                <button type="button" class="inline-flex items-center gap-1.5 text-sm font-medium text-[#382214] bg-[#FAF6F0] px-3 py-1.5 rounded-xl border border-[#E8E2D5]">
+                                    <span id="text-<?= $safe_key ?>">ดูคูปอง</span>
+                                    <span id="icon-<?= $safe_key ?>" class="text-xs transition-transform duration-200">▼</span>
+                                </button>
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <?php foreach ($book['coupons'] as$coupon):
-                                $is_used = ((int)$coupon['used'] === 1);
-                            ?>
-                                <div class="bg-[#FDFBF7] rounded-2xl shadow-sm border border-[#E8E2D5] overflow-hidden flex flex-col justify-between transition-all <?php echo $is_used ? 'opacity-60 grayscale-[30%]' : 'hover:shadow-md'; ?>">
-                                    <div class="p-4 sm:p-5 space-y-3">
-                                        <div class="flex justify-between items-start gap-2">
-                                            <span class="text-sm font-bold uppercase tracking-wider text-[#5A3A29] bg-white px-3 py-1 rounded-lg border border-[#E8E2D5]">
-                                                โค้ด: <?= htmlspecialchars($coupon['coupon_code']) ?>
-                                            </span>
-                                            <?= getCouponBadge($coupon['used']) ?>
-                                        </div>
-
-                                        <div>
-                                            <h3 class="text-lg font-bold text-[#382214]">
-                                                <?= htmlspecialchars($coupon['coupon_name']) ?>
-                                            </h3>
-                                            <p class="text-sm text-gray-500 mt-1 leading-relaxed">
-                                                ใช้สิทธิ์สำหรับ: <strong class="text-[#382214]"><?= htmlspecialchars($coupon['coupon_name']) ?></strong> (ครอบคลุมบริการ 60-120 นาที)
+                        <!-- รายการใบคูปองข้างใน (เริ่มต้นซ่อนไว้ด้วย class hidden) -->
+                        <div id="book-<?= $safe_key ?>" class="hidden border-t border-[#E8E2D5] bg-[#FAF6F0]/30 p-5 sm:p-6">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <?php foreach ($book['coupons'] as $coupon):
+                                    $is_used = ((int)$coupon['used'] === 1);
+                                ?>
+                                    <div class="bg-white rounded-2xl shadow-sm border border-[#E8E2D5] overflow-hidden flex flex-col justify-between transition-all <?= $is_used ? 'opacity-60 grayscale-[30%]' : 'hover:shadow-md' ?>">
+                                        <div class="p-4 space-y-2">
+                                            <div class="flex justify-between items-start gap-2">
+                                                <span class="text-sm font-bold uppercase tracking-wider text-[#5A3A29] bg-[#FAF6F0] px-3 py-1 rounded-lg border border-[#E8E2D5]">
+                                                    โค้ด: <?= htmlspecialchars($coupon['coupon_code']) ?>
+                                                </span>
+                                                <?= getCouponBadge($coupon['used']) ?>
+                                            </div>
+                                            <p class="text-xs text-gray-500">
+                                                ใช้สิทธิ์สำหรับ: <strong class="text-[#382214]"><?= htmlspecialchars($coupon['coupon_name']) ?></strong> (60-120 นาที)
                                             </p>
                                         </div>
-                                    </div>
 
-                                    <div class="border-t border-dashed border-[#E8E2D5] p-4 flex justify-between items-center text-xs text-gray-500">
-                                        <span class="text-gray-400 font-medium">Baanbodinspa Coupon</span>
-                                        <?php if (!$is_used): ?>
-                                            <a href="booking.php?coupon=<?= urlencode($coupon['coupon_code']) ?>" class="bg-[#382214] text-white px-4 py-1.5 rounded-xl font-medium hover:bg-[#5A3A29] transition-colors shadow-sm">
-                                                ใช้คูปองจองคิว
-                                            </a>
-                                        <?php else: ?>
-                                            <span class="text-gray-400 font-medium">ใช้สิทธิ์แล้ว</span>
-                                        <?php endif; ?>
+                                        <div class="border-t border-dashed border-[#E8E2D5] px-4 py-3 flex justify-between items-center text-xs text-gray-500">
+                                            <span class="text-gray-400 font-medium">Baanbodinspa Coupon</span>
+                                            <?php if (!$is_used): ?>
+                                            <?php else: ?>
+                                                <span class="text-gray-400 font-medium">ใช้สิทธิ์แล้ว</span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
-                                </div>
-                            <?php endforeach; ?>
+                                <?php endforeach; ?>
+                            </div>
                         </div>
+
                     </section>
                 <?php endforeach; ?>
             </div>
@@ -333,9 +347,7 @@ function getCouponBadge($used) {
 
     </main>
 
-    <!-- ========================================================= -->
-    <!-- MODAL POP-UP: เลือกซื้อเล่มคูปอง -->
-    <!-- ========================================================= -->
+    <!-- MODAL 1: เลือกซื้อเล่มคูปอง -->
     <div id="buyModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50 overflow-y-auto">
         <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-xl border border-[#E8E2D5] space-y-6 relative max-h-[90vh] flex flex-col my-auto">
             
@@ -356,7 +368,7 @@ function getCouponBadge($used) {
                     <p class="text-center text-gray-500 text-sm py-8">ขณะนี้ยังไม่มีรายการเล่มคูปองเปิดขาย</p>
                 <?php else: ?>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <?php foreach ($available_coupons as$acp): ?>
+                        <?php foreach ($available_coupons as $acp): ?>
                             <div class="border border-[#E8E2D5] rounded-2xl p-4 bg-[#FAF6F0]/50 hover:bg-[#FAF6F0] hover:border-[#382214] transition-all flex flex-col justify-between gap-3">
                                 <div class="space-y-1.5">
                                     <div class="flex justify-between items-center">
@@ -364,7 +376,7 @@ function getCouponBadge($used) {
                                             แพ็กเกจ
                                         </span>
                                         <span class="text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                                            🎫 ได้ <?= $acp['total_leaves'] ?> ใบ
+                                            ได้ <?= $acp['total_leaves'] ?> ใบ
                                         </span>
                                     </div>
                                     <h4 class="font-bold text-[#382214] text-base mt-1">
@@ -384,7 +396,7 @@ function getCouponBadge($used) {
                                             ฿<?= number_format($acp['price'], 2) ?>
                                         </div>
                                     </div>
-                                    <button type="button" onclick="selectCouponForCheckout(<?= $acp['coupon_id'] ?>, '<?= htmlspecialchars($acp['coupon_name'], ENT_QUOTES) ?>', <?= $acp['price'] ?>, <?=$acp['total_leaves'] ?>)" 
+                                    <button type="button" onclick="selectCouponForCheckout(<?= $acp['coupon_id'] ?>, '<?= htmlspecialchars($acp['coupon_name'], ENT_QUOTES) ?>', <?= $acp['price'] ?>, <?= $acp['total_leaves'] ?>)" 
                                             class="bg-[#382214] text-white text-xs px-3.5 py-2 rounded-xl font-medium hover:bg-[#5A3A29] transition-colors shadow-sm">
                                         เลือกซื้อ
                                     </button>
@@ -395,8 +407,25 @@ function getCouponBadge($used) {
                 <?php endif; ?>
             </div>
 
-            <!-- ฟอร์มยืนยันและชำระเงิน -->
-            <form id="checkoutForm" method="POST" action="<?php echo htmlspecialchars($_SERVER['PHP_SELF']); ?>" enctype="multipart/form-data" class="hidden border-t border-[#E8E2D5] pt-4 space-y-4">
+        </div>
+    </div>
+
+    <!-- MODAL 2: ฟอร์มยืนยันและชำระเงิน -->
+    <div id="checkoutModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-xl border border-[#E8E2D5] space-y-5 relative max-h-[90vh] overflow-y-auto my-auto">
+            
+            <!-- Header Modal -->
+            <div class="flex justify-between items-center border-b border-[#E8E2D5] pb-3">
+                <div>
+                    <h3 class="text-lg font-bold text-[#382214]">💳 ยืนยันคำสั่งซื้อและชำระเงิน</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">ตรวจสอบรายการและเลือกช่องทางการชำระเงิน</p>
+                </div>
+                <button type="button" onclick="closeCheckoutModal()" class="text-gray-400 hover:text-gray-600 text-2xl font-bold p-1">
+                    &times;
+                </button>
+            </div>
+
+            <form id="checkoutForm" method="POST" action="<?php echo htmlspecialchars($_SERVER['PHP_SELF']); ?>" enctype="multipart/form-data" class="space-y-4">
                 <input type="hidden" name="action" value="buy_coupon_book">
                 <input type="hidden" name="coupon_id" id="modalCouponId" value="">
 
@@ -420,11 +449,11 @@ function getCouponBadge($used) {
                     <div class="grid grid-cols-2 gap-3">
                         <label class="border border-[#E8E2D5] p-3 rounded-xl flex items-center gap-2 cursor-pointer hover:bg-[#FAF6F0]">
                             <input type="radio" name="payment_method" value="transfer" checked onchange="togglePaymentSection('transfer')" class="accent-[#382214]">
-                            <span class="text-xs font-medium">🏦 โอนเงินผ่านธนาคาร</span>
+                            <span class="text-xs font-medium">โอนเงินผ่านธนาคาร</span>
                         </label>
                         <label class="border border-[#E8E2D5] p-3 rounded-xl flex items-center gap-2 cursor-pointer hover:bg-[#FAF6F0]">
                             <input type="radio" name="payment_method" value="cash" onchange="togglePaymentSection('cash')" class="accent-[#382214]">
-                            <span class="text-xs font-medium">💵 เงินสดหน้าร้าน</span>
+                            <span class="text-xs font-medium">เงินสดหน้าร้าน</span>
                         </label>
                     </div>
                 </div>
@@ -446,7 +475,7 @@ function getCouponBadge($used) {
                 </div>
 
                 <div class="flex gap-3 pt-1">
-                    <button type="button" onclick="cancelSelection()" class="flex-1 bg-gray-100 text-gray-700 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-200 transition-colors">
+                    <button type="button" onclick="backToBuyModal()" class="flex-1 bg-gray-100 text-gray-700 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-200 transition-colors">
                         เปลี่ยนรายการ
                     </button>
                     <button type="submit" class="flex-1 bg-[#382214] text-white py-2.5 rounded-xl text-sm font-medium hover:bg-[#5A3A29] transition-colors shadow-md">
@@ -459,7 +488,7 @@ function getCouponBadge($used) {
     </div>
 
     <script>
-        const promptPayNo = "<?= $promptpay ?>";
+        const promptpayId = "<?= htmlspecialchars($promptpay, ENT_QUOTES) ?>"; // 1. แก้ชื่อตัวแปรให้ตรงกัน
 
         function openBuyModal() {
             const modal = document.getElementById('buyModal');
@@ -475,33 +504,68 @@ function getCouponBadge($used) {
                 modal.classList.add('hidden');
                 modal.classList.remove('flex');
             }
-            cancelSelection();
+            // 2. ลบบรรทัด cancelSelection(); ออกแล้ว
         }
 
-        function selectCouponForCheckout(id, title, price, leaves) {
-            document.getElementById('modalCouponId').value = id;
-            document.getElementById('selectedTitle').innerText = title;
-            document.getElementById('selectedLeaves').innerText = leaves + ' ใบ';
-            document.getElementById('selectedPrice').innerText = '฿' + Number(price).toLocaleString('th-TH', {minimumFractionDigits: 2});
-            
-            const qrUrl = `https://promptpay.io/${promptPayNo}/${price}.png`;
-            document.getElementById('qrCodeImg').src = qrUrl;
-
-            document.getElementById('checkoutForm').classList.remove('hidden');
-        }
-
-        function togglePaymentSection(method) {
-            const transferSec = document.getElementById('transferSection');
-            if (method === 'transfer') {
-                transferSec.classList.remove('hidden');
-            } else {
-                transferSec.classList.add('hidden');
+        function openCheckoutModal() {
+            const checkoutModal = document.getElementById('checkoutModal');
+            if (checkoutModal) {
+                checkoutModal.classList.remove('hidden');
+                checkoutModal.classList.add('flex');
             }
         }
 
-        function cancelSelection() {
-            document.getElementById('modalCouponId').value = '';
-            document.getElementById('checkoutForm').classList.add('hidden');
+        function closeCheckoutModal() {
+            const checkoutModal = document.getElementById('checkoutModal');
+            if (checkoutModal) {
+                checkoutModal.classList.add('hidden');
+                checkoutModal.classList.remove('flex');
+            }
+        }
+
+        function selectCouponForCheckout(couponId, couponName, price, totalLeaves) {
+            document.getElementById('modalCouponId').value = couponId;
+            document.getElementById('selectedTitle').textContent = couponName;
+            document.getElementById('selectedLeaves').textContent = totalLeaves + ' ใบ';
+            document.getElementById('selectedPrice').textContent = '฿' + Number(price).toLocaleString('th-TH', { minimumFractionDigits: 2 });
+
+            document.getElementById('qrCodeImg').src = `https://promptpay.io/${promptpayId}/${price}.png`;
+
+            closeBuyModal();
+            openCheckoutModal();
+        }
+
+        function backToBuyModal() {
+            closeCheckoutModal();
+            openBuyModal();
+        }
+
+        function togglePaymentSection(method) {
+            const transferSection = document.getElementById('transferSection');
+            if (method === 'transfer') {
+                transferSection.classList.remove('hidden');
+            } else {
+                transferSection.classList.add('hidden');
+            }
+        }
+
+        function toggleBook(bookKey) {
+            const content = document.getElementById('book-' + bookKey);
+            const icon = document.getElementById('icon-' + bookKey);
+            const text = document.getElementById('text-' + bookKey);
+
+            if (!content) return;
+
+            const isHidden = content.classList.contains('hidden');
+            if (isHidden) {
+                content.classList.remove('hidden');
+                if (icon) icon.style.transform = 'rotate(180deg)';
+                if (text) text.textContent = 'ซ่อน';
+            } else {
+                content.classList.add('hidden');
+                if (icon) icon.style.transform = 'rotate(0deg)';
+                if (text) text.textContent = 'ดูคูปอง';
+            }
         }
     </script>
 

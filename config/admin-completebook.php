@@ -168,7 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            // 4. อัปเดตสถานะเป็น completed และบันทึก payment_method ลงตาราง bookings (ไม่มี slip_image)
+            // 4. อัปเดตสถานะเป็น completed และบันทึก payment_method ลงตาราง bookings
             $stmt_book = $pdo->prepare("
                 UPDATE bookings 
                 SET status = 'completed', 

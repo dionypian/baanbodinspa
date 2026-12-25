@@ -7,6 +7,20 @@
         </button>
     </div>
 
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="relative w-full sm:w-80">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></span>
+            <input
+                type="text"
+                id="serviceSearchInput"
+                onkeyup="filterServices()"
+                placeholder="ค้นหาชื่อบริการ"
+                class="w-full border border-gray-300 rounded-xl pl-10 pr-4 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#047857]"
+            >
+        </div>
+        <div id="serviceSearchCount" class="text-sm text-gray-500"></div>
+    </div>
+
     <!-- ตารางรายการบริการ -->
     <div class="bg-white rounded-2xl shadow-sm border border-[#E8E2D5] overflow-hidden">
         <div class="overflow-x-auto">
@@ -24,9 +38,8 @@
                         <th class="p-4 text-center">จัดการ</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-gray-100">
+                <tbody id = "serviceTableBody" class="divide-y divide-gray-100">
                     <?php
-                    // 🟢 ดึงข้อมูลผ่าน PDO ของหน้าหลัก
                     $stmt_srv = $pdo->query("SELECT * FROM allservices ORDER BY category ASC, group_name ASC");
                     $services_list = $stmt_srv->fetchAll(PDO::FETCH_ASSOC);
 
@@ -34,7 +47,7 @@
                         $s_idx = 1;
                         foreach ($services_list as $s_row):
                             ?>
-                            <tr class="hover:bg-gray-50">
+                            <tr class="service-row hover:bg-gray-50">
                                 <td class="p-4 font-medium"><?= $s_idx++ ?></td>
                                 <td class="p-4 font-semibold text-[#382214]">
                                     <span class="px-2.5 py-1 text-[#382214]">
@@ -74,6 +87,11 @@
                             </tr>
                             <?php
                         endforeach;
+                        ?>
+                        <tr id="noServiceFoundRow" class="hidden">
+                            <td colspan="9" class="p-6 text-center text-gray-400">ไม่พบรายการบริการที่ค้นหา</td>
+                        </tr>
+                        <?php
                     else:
                         ?>
                         <tr>
@@ -268,5 +286,42 @@
         if (nameLabel) nameLabel.textContent = serviceName;
 
         openModal('deleteServiceModal');
+    }
+
+    function filterServices() {
+        const input = document.getElementById('serviceSearchInput');
+        const filter = (input ? input.value : '').toLowerCase().trim();
+        const rows = document.querySelectorAll('#serviceTableBody .service-row');
+        const noFoundRow = document.getElementById('noServiceFoundRow');
+        const countEl = document.getElementById('serviceSearchCount');
+
+        let visibleCount = 0;
+
+        rows.forEach(row => {
+            const category = row.cells[1]?.textContent.toLowerCase() || '';
+            const group    = row.cells[2]?.textContent.toLowerCase() || '';
+            const name     = row.cells[3]?.textContent.toLowerCase() || '';
+
+            if (category.includes(filter) || group.includes(filter) || name.includes(filter)) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        if (noFoundRow) {
+            if (visibleCount === 0 && rows.length > 0) {
+                noFoundRow.classList.remove('hidden');
+            } else {
+                noFoundRow.classList.add('hidden');
+            }
+        }
+
+        if (countEl) {
+            countEl.textContent = filter
+                ? `พบ ${visibleCount} รายการ`
+                : '';
+        }
     }
 </script>

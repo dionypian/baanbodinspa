@@ -5,7 +5,7 @@ $stmt_as = $pdo->prepare($sql_all_services);
 $stmt_as->execute();
 $service_options = $stmt_as->fetchAll(PDO::FETCH_ASSOC);
 
-// 2. ประมวลผล Backend CRUD สำหรับจัดการแพ็กเกจคูปอง
+// 2. สำหรับจัดการแพ็กเกจคูปอง
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['coupon_action'])) {
     $action = $_POST['coupon_action'];
     $service_ids = isset($_POST['service_ids']) && is_array($_POST['service_ids']) ? array_map('intval', $_POST['service_ids']) : [];
@@ -161,7 +161,7 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
                                 <td class="p-4 font-bold text-[#382214]"><?= htmlspecialchars($ac['coupon_name']) ?></td>
                                 <td class="p-4">
                                     <?php if (!empty($ac['bound_services_text'])): ?>
-                                        <span class="inline-flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+                                        <span class="inline-flex items-center gap-1 font-semibold text-[#382214]">
                                             <?= htmlspecialchars($ac['bound_services_text']) ?>
                                         </span>
                                     <?php else: ?>
@@ -244,23 +244,18 @@ $customer_books = $stmt_cb->fetchAll(PDO::FETCH_ASSOC);
                                     </td>
                                     <td class="p-4">
                                         <div class="font-bold text-gray-800"><?= htmlspecialchars($cb['coupon_name'] ?? 'ไม่ระบุแพ็กเกจ') ?></div>
-                                        <?php if (!empty($cb['coupon_codes'])): ?>
-                                            <div class="text-xs text-amber-800 font-semibold mt-1 max-w-xs truncate" title="<?= htmlspecialchars($cb['coupon_codes']) ?>">
-                                                รหัส: <?= htmlspecialchars($cb['coupon_codes']) ?>
-                                            </div>
-                                        <?php endif; ?>
                                     </td>
                                     <td class="p-4">
-                                        <span class="inline-flex items-center gap-1 text-sm font-semibold px-2.5 py-1 rounded-full border <?= ($used_count >= $total_leaves && $total_leaves > 0) ? 'bg-gray-100 text-gray-600 border-gray-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200' ?>">
+                                        <span class="gap-1 text-sm font-semibold px-2.5 py-1 rounded-full border <?= ($used_count >= $total_leaves && $total_leaves > 0) ? 'bg-gray-100 text-gray-600 border-gray-300' : 'text-emerald-800' ?>">
                                             ใช้แล้ว <?= $used_count ?>/<?= $total_leaves ?> ใบ
                                         </span>
                                     </td>
                                     <td class="p-4 font-bold text-[#047857]">฿<?= number_format($cb['total_price'], 2) ?></td>
                                     <td class="p-4 font-semibold uppercase text-sm">
                                         <?php if ($pm === 'cash'): ?>
-                                            <span class="text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">💵 เงินสด</span>
+                                            <span class="text-amber-800">เงินสด</span>
                                         <?php else: ?>
-                                            <span class="text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">🏦 โอนเงิน</span>
+                                            <span class="text-blue-800">โอนเงิน</span>
                                         <?php endif; ?>
                                     </td>
                                     <td class="p-4 text-center">
